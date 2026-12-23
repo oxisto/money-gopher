@@ -275,6 +275,11 @@ Deleted from v1: all buf/proto/Connect artifacts (`buf*.yaml`, `mgo.proto`, `gen
   (DIVIDEND), Zinsen (INTEREST), Rückzahlung (bond maturity → SELL),
   Wertpapier Eingang (spin-off → DELIVERY_INBOUND). Vorabpauschale and an order Storno
   return `ErrSkipped` (a payout Storno is a negative payout dated by the correction) → document state `SKIPPED` (not FAILED).
+- Allianz ParkDepot parser (`allianz.go`): the browser print of the contract
+  page ("Meine Vertragsdetails"); Einzahlung/Zuzahlung/Auszahlung rows and
+  quarterly interest blocks (net amount, rate, gross; taxes = gross − net
+  because the tax lines repeat across a page break); the provisional
+  "vrsl. Zinsbetrag" is skipped; rows tagged "ParkDepot <contract number>".
 - Consorsbank Umsatzübersicht CSV parser (`consors.go`): one cash account's
   export; "Abschluss" is interest with the same-day "Steuer" folded into its
   Taxes; the export carries no own IBAN, so rows are tagged
