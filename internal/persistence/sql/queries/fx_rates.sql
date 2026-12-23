@@ -45,3 +45,13 @@ WHERE
     price_currency IS NOT NULL
 ORDER BY
     price_currency;
+
+-- name: ListFxRates :many
+SELECT
+    *
+FROM
+    fx_rates
+WHERE
+    currency = ?
+ORDER BY
+    time;
