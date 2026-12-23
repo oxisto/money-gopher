@@ -65,6 +65,31 @@ func (r *RootResolver) NetWorthHistory(ctx context.Context, args struct {
 // in the net worth), and the currency. All of a person's accounts share
 // one currency for now; it is taken from the transactions, like the
 // snapshot totals do.
+// NetWorthAt resolves Query.netWorthAt.
+func (r *RootResolver) NetWorthAt(ctx context.Context, args struct{ Times []graphql.Time }) ([]*NetWorthPointResolver, error) {
+	if len(args.Times) == 0 || len(args.Times) > 366 {
+		return nil, fmt.Errorf("times must hold between 1 and 366 entries, got %d", len(args.Times))
+	}
+	person, err := auth.PersonFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	txs, estimated, currency, err := netWorthInputs(ctx, r.db, person.ID)
+	if err != nil {
+		return nil, err
+	}
+	times := make([]time.Time, len(args.Times))
+	for i, t := range args.Times {
+		times[i] = t.Time
+	}
+	points := finance.NetWorthAt(txs, estimated, times, latestQuote(ctx, r.db))
+	resolvers := make([]*NetWorthPointResolver, len(points))
+	for i := range points {
+		resolvers[i] = &NetWorthPointResolver{point: points[i], currency: currency}
+	}
+	return resolvers, nil
+}
+
 func netWorthInputs(ctx context.Context, db *persistence.DB, personID string) (txs []*persistence.Transaction, estimated map[string]int64, currency string, err error) {
 	txs, err = allPersonTransactions(ctx, db, personID)
 	if err != nil {

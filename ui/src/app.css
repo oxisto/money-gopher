@@ -81,6 +81,49 @@
 	--mg-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
 }
 
+/* Paper is light whatever the screen theme says, and carries no chrome. */
+@media print {
+	:root,
+	:root[data-theme='dark'],
+	:root:not([data-theme='light']) {
+		color-scheme: light;
+		--mg-canvas: #ffffff;
+		--mg-surface: #ffffff;
+		--mg-raised: #ffffff;
+		--mg-hover: #ffffff;
+		--mg-line: #d4d4d0;
+		--mg-line-strong: #a3a39d;
+		--mg-fg: #000000;
+		--mg-muted: #4a4a50;
+		--mg-accent: #1f2f7a;
+		--mg-accent-hover: #1f2f7a;
+		--mg-accent-soft: #eef0f8;
+		--mg-accent-fg: #1f2f7a;
+		--mg-pos: #0f5c30;
+		--mg-pos-soft: #ffffff;
+		--mg-neg: #8f2e15;
+		--mg-neg-soft: #ffffff;
+		--mg-shadow: none;
+	}
+	@page {
+		size: A4;
+		margin: 14mm 12mm;
+	}
+	html,
+	body {
+		background: #ffffff;
+	}
+	a {
+		text-decoration: none;
+		color: inherit;
+	}
+	section,
+	table,
+	tr {
+		break-inside: avoid;
+	}
+}
+
 @theme inline {
 	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
 

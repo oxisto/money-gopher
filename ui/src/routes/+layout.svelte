@@ -21,7 +21,7 @@
 	{@render children()}
 {:else}
 	<div class="min-h-screen md:flex">
-		<header class="flex h-14 items-center gap-3 border-b border-line px-4 md:hidden">
+		<header class="flex h-14 items-center gap-3 border-b border-line px-4 md:hidden print:hidden">
 			<button
 				type="button"
 				onclick={() => (menuOpen = !menuOpen)}
@@ -44,13 +44,13 @@
 			id="sidebar"
 			class="{menuOpen
 				? 'fixed inset-x-0 top-14 bottom-0 z-30 overflow-y-auto bg-canvas'
-				: 'hidden'} md:sticky md:top-0 md:block md:h-screen md:w-62 md:shrink-0 md:overflow-y-auto"
+				: 'hidden'} md:sticky md:top-0 md:block md:h-screen md:w-62 md:shrink-0 md:overflow-y-auto print:hidden"
 		>
 			<Sidebar data={data.shell} onnavigate={() => (menuOpen = false)} />
 		</aside>
 
 		<main
-			class="min-w-0 flex-1 border-line bg-surface md:m-2 md:ml-0 md:min-h-[calc(100vh-1rem)] md:rounded-xl md:border"
+			class="min-w-0 flex-1 border-line bg-surface md:m-2 md:ml-0 md:min-h-[calc(100vh-1rem)] md:rounded-xl md:border print:m-0 print:min-h-0 print:rounded-none print:border-0"
 		>
 			<div class="mx-auto max-w-7xl px-4 py-5 md:px-6 md:pb-12">
 				{@render children()}

@@ -878,6 +878,11 @@ type Query {
   spaced times from the period's start up to now (at least 2, at most 365).
   """
   netWorthHistory(period: Period!, points: Int = 60): [NetWorthPoint!]!
+  """
+  The active person's net worth at each of the given times (at most 366),
+  in the order given: the year's first and last day for a review.
+  """
+  netWorthAt(times: [Time!]!): [NetWorthPoint!]!
 }
 
 input PlanAssumptionInput {
