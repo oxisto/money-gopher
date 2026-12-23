@@ -70,7 +70,7 @@ type Parser interface {
 // DefaultParsers returns all built-in parsers. Adding a bank means adding a
 // package and listing its parser here.
 func DefaultParsers() []Parser {
-	return []Parser{ING{}, LBS{}, CSV{}}
+	return []Parser{ING{}, LBS{}, Consors{}, CSV{}}
 }
 
 // detect returns the first parser whose fingerprint matches.

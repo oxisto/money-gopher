@@ -24,35 +24,56 @@
 	const entries = $derived(g.entries);
 	const money = (amount: number) => ({ amount, currency: g.currency });
 
+	// What the schedules still expect to pay out before the year ends:
+	// a forecast, kept apart from what is realized.
+	const expected = $derived(data.expected);
+	const expectedOf = (type: 'DIVIDEND' | 'INTEREST') =>
+		expected.filter((f) => f.schedule.type === type).reduce((s, f) => s + f.amount.amount, 0);
+	const expectedDividends = $derived(expectedOf('DIVIDEND'));
+	const expectedInterest = $derived(expectedOf('INTEREST'));
+	const expectedTotal = $derived(expectedDividends + expectedInterest);
+	const plus = (amount: number) => (amount ? `+${formatMoney(money(amount))} expected` : undefined);
+
 	const stats = $derived([
-		{ label: 'Dividends', value: formatSignedMoney(g.dividends), tone: toneOf(g.dividends.amount) },
-		{ label: 'Interest', value: formatSignedMoney(g.interest), tone: toneOf(g.interest.amount) },
+		{ label: 'Dividends', value: formatSignedMoney(g.dividends), sub: plus(expectedDividends), tone: toneOf(g.dividends.amount) },
+		{ label: 'Interest', value: formatSignedMoney(g.interest), sub: plus(expectedInterest), tone: toneOf(g.interest.amount) },
 		{
 			label: 'Sales',
 			value: formatSignedMoney(g.tradingGains),
 			sub: 'profit/loss of completed sales',
 			tone: toneOf(g.tradingGains.amount)
 		},
-		{ label: 'Total', value: formatSignedMoney(g.total), sub: `realized in ${year}`, tone: toneOf(g.total.amount) }
+		{
+			label: 'Total',
+			value: formatSignedMoney(g.total),
+			sub: expectedTotal
+				? `realized in ${year} · ${formatSignedMoney(money(g.total.amount + expectedTotal))} with forecast`
+				: `realized in ${year}`,
+			tone: toneOf(g.total.amount)
+		}
 	]);
 
 	// Dividends and interest per month, stacked; sales stay out of the bars
 	// because a loss would have to point down and muddle the picture.
 	const months = $derived.by(() => {
-		const rows = Array.from({ length: 12 }, () => ({ dividends: 0, interest: 0 }));
+		const rows = Array.from({ length: 12 }, () => ({ dividends: 0, interest: 0, expected: 0 }));
 		for (const e of entries) {
 			const m = e.time.getMonth();
 			if (e.type === 'DIVIDEND') rows[m].dividends += e.amount.amount;
 			if (e.type === 'INTEREST') rows[m].interest += e.amount.amount;
 		}
-		const max = Math.max(...rows.map((r) => r.dividends + r.interest), 1);
+		for (const f of expected) rows[f.date.getMonth()].expected += f.amount.amount;
+		const max = Math.max(...rows.map((r) => r.dividends + r.interest + r.expected), 1);
 		const label = new Intl.DateTimeFormat(undefined, { month: 'short' });
 		const long = new Intl.DateTimeFormat(undefined, { month: 'long' });
 		return rows.map((r, i) => ({
 			label: label.format(new Date(2000, i, 1)),
-			title: `${long.format(new Date(2000, i, 1))}: ${formatMoney(money(r.dividends))} dividends, ${formatMoney(money(r.interest))} interest`,
+			title:
+				`${long.format(new Date(2000, i, 1))}: ${formatMoney(money(r.dividends))} dividends, ${formatMoney(money(r.interest))} interest` +
+				(r.expected ? `, ${formatMoney(money(r.expected))} expected` : ''),
 			dividends: (r.dividends / max) * 100,
-			interest: (r.interest / max) * 100
+			interest: (r.interest / max) * 100,
+			expected: (r.expected / max) * 100
 		}));
 	});
 
@@ -105,9 +126,12 @@
 			<div class="flex min-h-44 flex-1 items-end gap-1.5 pt-2" role="img" aria-label="Dividends and interest per month">
 				{#each months as m (m.label)}
 					<div class="flex h-full flex-1 flex-col items-center justify-end gap-1" title={m.title}>
-						<div class="flex w-full max-w-8 flex-col justify-end" style="height: {m.dividends + m.interest}%">
-							<span class="rounded-t-[3px] bg-accent/45" style="flex: {m.interest} 1 0"></span>
-							<span class="bg-accent {m.interest ? '' : 'rounded-t-[3px]'}" style="flex: {m.dividends} 1 0"></span>
+						<div class="flex w-full max-w-8 flex-col justify-end" style="height: {m.dividends + m.interest + m.expected}%">
+							{#if m.expected}
+								<span class="rounded-t-[3px] border border-dashed border-accent/60 bg-accent/15" style="flex: {m.expected} 1 0"></span>
+							{/if}
+							<span class="bg-accent/45 {m.expected ? '' : 'rounded-t-[3px]'}" style="flex: {m.interest} 1 0"></span>
+							<span class="bg-accent {m.interest || m.expected ? '' : 'rounded-t-[3px]'}" style="flex: {m.dividends} 1 0"></span>
 						</div>
 						<span class="text-[10px] text-muted">{m.label}</span>
 					</div>
@@ -116,6 +140,9 @@
 			<div class="flex gap-4 text-xs text-muted">
 				<span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] bg-accent"></span>Dividends</span>
 				<span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] bg-accent/45"></span>Interest</span>
+				{#if expected.length}
+					<span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] border border-dashed border-accent/60 bg-accent/15"></span>Expected</span>
+				{/if}
 			</div>
 		</Panel>
 
@@ -142,6 +169,39 @@
 			{/if}
 		</Panel>
 	</div>
+
+	{#if expected.length}
+		<section class="flex flex-col gap-4" aria-label="Expected until year end">
+			<div class="num flex items-baseline justify-between border-b border-dashed border-line px-1 pb-1.5">
+				<h2 class="text-sm font-semibold">Still expected in {year}</h2>
+				<span class="text-xs font-semibold text-muted">{formatSignedMoney(money(expectedTotal))}</span>
+			</div>
+			<ul class="flex flex-col gap-px">
+				{#each expected as f (f.schedule.id + f.date.toISOString())}
+					<li>
+						<a
+							href="/cash-accounts/{f.schedule.cashAccount.id}"
+							class="num grid grid-cols-[2.75rem_1.75rem_1fr_auto] items-center gap-3 rounded-lg px-2.5 py-2 hover:bg-raised"
+						>
+							<span class="text-xs text-muted">
+								{new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(f.date)}
+							</span>
+							<span class="grid size-7 place-items-center rounded-md border border-dashed border-line text-muted">
+								<Icon name={f.schedule.type === 'DIVIDEND' ? 'coin' : 'percent'} size={14} />
+							</span>
+							<span class="min-w-0">
+								<span class="block truncate">{f.schedule.displayName}</span>
+								<span class="block truncate text-xs text-muted">
+									{f.schedule.asset?.displayName ?? f.schedule.cashAccount.displayName} · from the schedule, not booked yet
+								</span>
+							</span>
+							<span class="font-medium text-muted">≈ {formatSignedMoney(f.amount)}</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	<section class="flex flex-col gap-4">
 		<h2 class="text-sm font-semibold">Events</h2>
