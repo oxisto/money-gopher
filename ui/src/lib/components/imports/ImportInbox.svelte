@@ -245,7 +245,7 @@
 		},
 		storno: {
 			title: 'Storno',
-			why: 'Cancels an earlier statement; the corrected statement is imported instead.'
+			why: 'Cancels an earlier order; the trade is left as booked. A cancelled payout is imported as a debit instead.'
 		}
 	};
 	const skippedGroups = $derived.by(() => {
@@ -362,9 +362,11 @@
 								<Icon name={s.icon} size={15} />
 							</span>
 							<div class="min-w-56 flex-1">
-								<div class="font-medium">{doc.state === 'UPLOADED' ? 'Processing…' : s.title}</div>
+								<div class="truncate font-medium" title={s.title}>
+									{doc.state === 'UPLOADED' ? 'Processing…' : s.title}
+								</div>
 								<div class="truncate text-xs text-muted" title={doc.filename}>
-									{[s.meta, doc.filename].filter(Boolean).join(' · ')}
+									{[s.meta, s.title === doc.filename ? null : doc.filename].filter(Boolean).join(' · ')}
 								</div>
 							</div>
 							<div class="ml-auto text-right">
@@ -526,12 +528,16 @@
 								{doc.transactionDate ? formatDate(doc.transactionDate) : '—'}
 							</td>
 							<td class="max-w-0 px-3 py-2">
-								{#if doc.transactions[0]}
-									<a href="/transactions/{doc.transactions[0].id}" class="hover:underline">{s.title}</a>
-								{:else}
-									{s.title}
+								<div class="truncate" title={s.title}>
+									{#if doc.transactions[0]}
+										<a href="/transactions/{doc.transactions[0].id}" class="hover:underline">{s.title}</a>
+									{:else}
+										{s.title}
+									{/if}
+								</div>
+								{#if s.title !== doc.filename}
+									<div class="truncate text-[11px] text-muted" title={doc.filename}>{doc.filename}</div>
 								{/if}
-								<div class="truncate text-[11px] text-muted" title={doc.filename}>{doc.filename}</div>
 							</td>
 							<td class="px-3 py-2 text-right font-medium {s.amount.amount > 0 ? 'text-pos' : ''}">
 								{formatSignedMoney(s.amount)}
