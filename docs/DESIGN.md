@@ -273,8 +273,8 @@ Deleted from v1: all buf/proto/Connect artifacts (`buf*.yaml`, `mgo.proto`, `gen
   detection via `Matches()` fingerprint methods; registry in `DefaultParsers()`.
 - ING-DiBa parser (`ing.go`): handles Kauf/Verkauf (BUY/SELL), Dividende/Ertrag
   (DIVIDEND), Zinsen (INTEREST), Rückzahlung (bond maturity → SELL),
-  Wertpapier Eingang (spin-off → DELIVERY_INBOUND). Vorabpauschale and Storno
-  return `ErrSkipped` → document state `SKIPPED` (not FAILED).
+  Wertpapier Eingang (spin-off → DELIVERY_INBOUND). Vorabpauschale and an order Storno
+  return `ErrSkipped` (a payout Storno is a negative payout dated by the correction) → document state `SKIPPED` (not FAILED).
 - `SKIPPED` added to `DocumentState` enum and `documents.state` CHECK constraint.
 - `transaction_date` column on `documents`: extracted from first staged transaction
   during processing; used to sort the import list chronologically (`NULLS LAST`
