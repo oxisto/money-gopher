@@ -1,0 +1,14 @@
+﻿Allgemeine Informationen
+Konto;Inhaber;Exportdatum
+123456789;Max Mustermann;23.12.2026, 10:15:00
+
+Kontostand
+Saldo;Währung für Saldo;Datum;max. Verfügungsrahmen;Währung für max. Verfügungsrahmen
+12.345,67;EUR;23.12.2026;100,00;EUR
+Kontoumsätze
+Buchung ;Valuta;Sender / Empfänger;IBAN;BIC;Buchungstext;Verwendungszweck;Betrag;Währung
+30.11.2026;30.11.2026;Max Mustermann;DE02120300000000202051;BYLADEM1001;ECHTZEIT EURO-UEBERW.;Übertrag;10.000,00;EUR
+30.09.2026;30.09.2026;n/a;n/a;n/a;Steuer;Steuer;-26,38;EUR
+30.09.2026;30.09.2026;n/a;n/a;n/a;Abschluss;Abschluss;100,00;EUR
+15.08.2026;15.08.2026;Max Mustermann;DE02120300000000202051;BYLADEM1001;EURO-UEBERW.;Entnahme für privat;-2.500,00;EUR
+24.02.2026;24.02.2026;Max Mustermann Ing.-Büro;DE02120300000000202051;BYLADEM1001;ECHTZEIT EURO-UEBERW.;Entnahme für privat;4.772,05;EUR
