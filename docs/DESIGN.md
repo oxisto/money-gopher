@@ -275,6 +275,11 @@ Deleted from v1: all buf/proto/Connect artifacts (`buf*.yaml`, `mgo.proto`, `gen
   (DIVIDEND), Zinsen (INTEREST), Rückzahlung (bond maturity → SELL),
   Wertpapier Eingang (spin-off → DELIVERY_INBOUND). Vorabpauschale and an order Storno
   return `ErrSkipped` (a payout Storno is a negative payout dated by the correction) → document state `SKIPPED` (not FAILED).
+- Consorsbank Umsatzübersicht CSV parser (`consors.go`): one cash account's
+  export; "Abschluss" is interest with the same-day "Steuer" folded into its
+  Taxes; the export carries no own IBAN, so rows are tagged
+  "Tagesgeld <account number>" and the review matches the number against
+  `cash_accounts.reference`.
 - `SKIPPED` added to `DocumentState` enum and `documents.state` CHECK constraint.
 - `transaction_date` column on `documents`: extracted from first staged transaction
   during processing; used to sort the import list chronologically (`NULLS LAST`
