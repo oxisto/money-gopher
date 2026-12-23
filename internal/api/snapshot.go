@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/graph-gophers/graphql-go"
@@ -50,35 +51,101 @@ func (r *PortfolioResolver) Snapshot(ctx context.Context, args struct{ Time *gra
 	}, nil
 }
 
-// latestQuote returns a finance.QuoteFunc backed by the quotes table: the
-// newest quote of the security's first listing at or before the requested
-// time, converted from the listing's currency to the requested one at the
-// exchange rate of that time. Securities without listings or quotes, and
-// quotes in a currency no rate is known for, report ok == false, making
-// calculations fall back to the purchase price rather than mixing
+// latestQuote returns a QuoteFunc that prices a security in a currency at
+// a time, converted from the listing's currency to the requested one at
+// the exchange rate of that time. Securities without listings or quotes,
+// and quotes in a currency no rate is known for, report ok == false,
+// making calculations fall back to the purchase price rather than mixing
 // currencies.
+//
+// A time-weighted return values every position at every transaction
+// date, and the portfolio page asks for seven of them, so one request
+// prices a security thousands of times. Each security's listing, its
+// quotes and the rates of the currencies involved are loaded once on
+// first use and every later price is a binary search in memory.
 func latestQuote(ctx context.Context, db *persistence.DB) finance.QuoteFunc {
-	return func(securityID, currency string, at time.Time) (persistence.Decimal, bool) {
-		listings, err := db.ListListings(ctx, securityID)
-		if err != nil || len(listings) == 0 {
-			return persistence.Decimal{}, false
-		}
-
-		quote, err := db.GetLatestQuoteBefore(ctx, persistence.GetLatestQuoteBeforeParams{
-			ListingID: listings[0].ID,
-			Time:      at,
-		})
-		if err != nil {
-			return persistence.Decimal{}, false
-		}
-
-		price, err := fx.Convert(ctx, db, quote.Price, listings[0].Currency, currency, at)
-		if err != nil {
-			return persistence.Decimal{}, false
-		}
-		return price, true
-	}
+	c := &quoteCache{ctx: ctx, db: db, listings: map[string]*persistence.Listing{}, quotes: map[string][]*persistence.Quote{}, rates: map[string][]*persistence.FxRate{}}
+	return c.price
 }
+
+// quoteCache is the per-request store behind latestQuote. It also serves
+// as the fx.RateStore for the conversion, answering GetFxRateBefore from
+// the rates it loaded.
+type quoteCache struct {
+	ctx      context.Context
+	db       *persistence.DB
+	mu       sync.Mutex
+	listings map[string]*persistence.Listing  // by security ID; nil when it has none
+	quotes   map[string][]*persistence.Quote  // by listing ID, by time
+	rates    map[string][]*persistence.FxRate // by currency, by time
+}
+
+func (c *quoteCache) price(securityID, currency string, at time.Time) (persistence.Decimal, bool) {
+	listing, quotes, ok := c.load(securityID)
+	if !ok {
+		return persistence.Decimal{}, false
+	}
+	i := sort.Search(len(quotes), func(i int) bool { return quotes[i].Time.After(at) }) - 1
+	if i < 0 {
+		return persistence.Decimal{}, false
+	}
+	price, err := fx.Convert(c.ctx, c, quotes[i].Price, listing.Currency, currency, at)
+	if err != nil {
+		return persistence.Decimal{}, false
+	}
+	return price, true
+}
+
+// load fetches the security's first listing and that listing's quotes
+// the first time the security is priced.
+func (c *quoteCache) load(securityID string) (*persistence.Listing, []*persistence.Quote, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	listing, seen := c.listings[securityID]
+	if !seen {
+		listings, err := c.db.ListListings(c.ctx, securityID)
+		if err == nil && len(listings) > 0 {
+			listing = listings[0]
+		}
+		c.listings[securityID] = listing
+		if listing != nil {
+			quotes, err := c.db.ListQuotes(c.ctx, persistence.ListQuotesParams{ListingID: listing.ID, Time: time.Time{}, Time_2: farFuture})
+			if err != nil {
+				c.listings[securityID] = nil
+				return nil, nil, false
+			}
+			c.quotes[listing.ID] = quotes
+		}
+	}
+	if listing == nil {
+		return nil, nil, false
+	}
+	return listing, c.quotes[listing.ID], true
+}
+
+// GetFxRateBefore implements fx.RateStore from the loaded rates: the
+// newest rate of the currency at or before the time, or sql.ErrNoRows.
+func (c *quoteCache) GetFxRateBefore(ctx context.Context, arg persistence.GetFxRateBeforeParams) (*persistence.FxRate, error) {
+	c.mu.Lock()
+	rates, seen := c.rates[arg.Currency]
+	if !seen {
+		var err error
+		if rates, err = c.db.ListFxRates(ctx, arg.Currency); err != nil {
+			c.mu.Unlock()
+			return nil, err
+		}
+		c.rates[arg.Currency] = rates
+	}
+	c.mu.Unlock()
+	i := sort.Search(len(rates), func(i int) bool { return rates[i].Time.After(arg.Time) }) - 1
+	if i < 0 {
+		return nil, sql.ErrNoRows
+	}
+	return rates[i], nil
+}
+
+// farFuture bounds the quote listing, which wants an upper time.
+var farFuture = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
 
 func (r *SnapshotResolver) Time() graphql.Time {
 	return graphql.Time{Time: r.snap.Time}
