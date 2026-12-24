@@ -9,6 +9,24 @@
 
 	// Below md the sidebar is a drawer behind the top bar's menu button.
 	let menuOpen = $state(false);
+	// From md up it can be folded away, for a page shown on a screen; the
+	// choice is kept in this browser.
+	let collapsed = $state(false);
+	$effect(() => {
+		try {
+			collapsed = localStorage.getItem('sidebar-collapsed') === '1';
+		} catch {
+			// no storage: start open
+		}
+	});
+	function toggleSidebar() {
+		collapsed = !collapsed;
+		try {
+			localStorage.setItem('sidebar-collapsed', collapsed ? '1' : '0');
+		} catch {
+			// not remembered, still toggled
+		}
+	}
 </script>
 
 <svelte:head>
@@ -44,10 +62,27 @@
 			id="sidebar"
 			class="{menuOpen
 				? 'fixed inset-x-0 top-14 bottom-0 z-30 overflow-y-auto bg-canvas'
-				: 'hidden'} md:sticky md:top-0 md:block md:h-screen md:w-72 md:shrink-0 md:overflow-y-auto print:hidden"
+				: 'hidden'} md:sticky md:top-0 md:h-screen md:w-72 md:shrink-0 md:overflow-y-auto print:hidden {collapsed
+				? 'md:hidden'
+				: 'md:block'}"
 		>
 			<Sidebar data={data.shell} onnavigate={() => (menuOpen = false)} />
 		</aside>
+		<button
+			type="button"
+			onclick={toggleSidebar}
+			aria-expanded={!collapsed}
+			aria-controls="sidebar"
+			aria-label={collapsed ? 'Show the sidebar' : 'Hide the sidebar'}
+			title={collapsed ? 'Show the sidebar' : 'Hide the sidebar'}
+			class="fixed bottom-3 z-20 hidden size-8 place-items-center rounded-lg border border-line bg-surface text-muted shadow-sm hover:bg-hover hover:text-fg md:grid print:hidden {collapsed
+				? 'left-3'
+				: 'left-[17.25rem]'}"
+		>
+			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d={collapsed ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'} />
+			</svg>
+		</button>
 
 		<main
 			class="min-w-0 flex-1 border-line bg-surface md:m-2 md:ml-0 md:min-h-[calc(100vh-1rem)] md:rounded-xl md:border print:m-0 print:min-h-0 print:rounded-none print:border-0"
