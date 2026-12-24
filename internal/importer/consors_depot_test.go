@@ -219,7 +219,7 @@ func TestConsors_ParseNotice(t *testing.T) {
 	if err != nil || len(txs) != 1 {
 		t.Fatalf("Parse(Kontoabschluss with items) = %v, %v; want one row", txs, err)
 	}
-	if tx := txs[0]; tx.Type != "INTEREST" || tx.CashDelta != -366 || tx.Time.Format("2006-01-02") != "2024-09-30" || tx.SettlementIBAN != "DE00123456789012345678" || tx.Note != "Kontoabschluss · ueberziehungszinsen" {
+	if tx := txs[0]; tx.Type != "ACCOUNT_FEES" || tx.CashDelta != -366 || tx.Time.Format("2006-01-02") != "2024-09-30" || tx.SettlementIBAN != "DE00123456789012345678" || tx.Note != "Kontoabschluss · ueberziehungszinsen" {
 		t.Errorf("charged interest = %+v", tx)
 	}
 

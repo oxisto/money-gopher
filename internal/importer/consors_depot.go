@@ -425,7 +425,9 @@ func consorsRowDate(s string, statement time.Time) (time.Time, error) {
 // consorsParseNotice handles the quarterly Kontoabschluss and
 // Zinsinformation. A closing whose items sum to zero moves no money and
 // is skipped, like the rate notice; one with items is the quarter's
-// interest, charged (S) for an overdraft or credited (H).
+// interest: credited (H) it is INTEREST, charged (S) for an overdraft it
+// is a cost of the account, ACCOUNT_FEES, since the books take interest
+// on a cash account only as income.
 func consorsParseNotice(text string) ([]StagedTransaction, error) {
 	m := consorsClosingSum.FindStringSubmatch(text)
 	if m == nil {
@@ -438,8 +440,10 @@ func consorsParseNotice(text string) ([]StagedTransaction, error) {
 	if sum == 0 {
 		return nil, fmt.Errorf("kontoabschluss without closing items: %w", ErrSkipped)
 	}
+	txType := "INTEREST"
 	if m[2] == "S" {
 		sum = -sum
+		txType = "ACCOUNT_FEES"
 	}
 
 	d := consorsClosingDate.FindStringSubmatch(text)
@@ -464,7 +468,7 @@ func consorsParseNotice(text string) ([]StagedTransaction, error) {
 		note += " · " + strings.Join(items, ", ")
 	}
 	return []StagedTransaction{{
-		Type:           "INTEREST",
+		Type:           txType,
 		Time:           t,
 		CashDelta:      sum,
 		Currency:       "EUR",
