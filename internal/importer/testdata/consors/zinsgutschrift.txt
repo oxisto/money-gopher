@@ -1,0 +1,38 @@
+Consorsbank • 90318 Nürnberg
+                                                                        Depotnummer:            0123456789
+                                                                        1234567890/00
+                                                                        Vermerk der Bank:       1000
+                                                                        2
+
+  Max Mustermann
+  Musterstraße 1                                                        Datum:                  12.06.2025
+  12345 Musterstadt                                                     Seite:                  1 von 2
+
+ Zinsgutschrift
+
+ Wertpapierbezeichnung                                                                     WKN               ISIN
+ Citigroup Inc. DL-Notes 2015(25)                                                          A1VKER            US172967JT97
+
+ Bestand                                  Kupontag
+ 10.000 USD                               10.06.2025
+
+ Zinssatz 2,20 %                                                        Schlusstag 05.06.2025
+
+ Brutto in USD                                                                                               220,00 USD
+ Zwischensumme in USD                                                                                        220,00 USD
+
+ Devisenkurs                              1,100000 USD / EUR
+
+ Brutto in EUR                                                                                               200,00 EUR
+ Zwischensumme in EUR                                                                                        200,00 EUR
+ abzgl. Kapitalertragsteuer               24,51 % von                 200,00 EUR                              49,02 EUR
+ abzgl. Solidaritätszuschlag               5,50 % von                  49,02 EUR                               2,70 EUR
+ abzgl. Kirchensteuer                      8,00 % von                  49,02 EUR                               3,92 EUR
+  1350F948-138B-4268-414E-90E42F48A4CE
+
+ Netto zugunsten                          IBAN DE00 1234 5678 9012 3456 78                                   144,36 EUR
+ Valuta 10.06.2025                                                      BIC   CSDBDE71XXX
+
+ Bitte beachten Sie die weiteren Informationen auf Seite 2.
+
+Consorsbank ist eine eingetragene Marke der BNP Paribas S.A. Niederlassung Deutschland (AG nach franz. Recht).
