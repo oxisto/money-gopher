@@ -55,6 +55,25 @@ func (r *RootResolver) TriggerQuoteUpdate(ctx context.Context, args struct{ Asse
 	return result, nil
 }
 
+// BackfillQuotes resolves Mutation.backfillQuotes. Like triggerQuoteUpdate
+// it reports the listings that failed in the result; the ones that
+// worked are stored regardless.
+func (r *RootResolver) BackfillQuotes(ctx context.Context, args struct{ From graphql.Time }) (*QuoteUpdateResultResolver, error) {
+	if _, err := auth.PersonFromContext(ctx); err != nil {
+		return nil, err
+	}
+	if args.From.Time.After(time.Now()) {
+		return nil, errors.New("the history cannot start in the future")
+	}
+
+	filled, err := r.quotes.Backfill(ctx, args.From.Time)
+	result := &QuoteUpdateResultResolver{updated: int32(filled), errs: []string{}}
+	if err != nil {
+		result.errs = strings.Split(err.Error(), "\n")
+	}
+	return result, nil
+}
+
 func (r *QuoteUpdateResultResolver) UpdatedListings() int32 {
 	return r.updated
 }

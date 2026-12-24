@@ -245,6 +245,26 @@ func (q *Queries) FindSecurityByIdentifierVisibleTo(ctx context.Context, arg Fin
 	return &i, err
 }
 
+const getFirstQuote = `-- name: GetFirstQuote :one
+SELECT
+    listing_id, time, price
+FROM
+    quotes
+WHERE
+    listing_id = ?
+ORDER BY
+    time
+LIMIT
+    1
+`
+
+func (q *Queries) GetFirstQuote(ctx context.Context, listingID string) (*Quote, error) {
+	row := q.db.QueryRowContext(ctx, getFirstQuote, listingID)
+	var i Quote
+	err := row.Scan(&i.ListingID, &i.Time, &i.Price)
+	return &i, err
+}
+
 const getLatestQuote = `-- name: GetLatestQuote :one
 SELECT
     listing_id, time, price
@@ -495,6 +515,49 @@ ORDER BY
 // fetched: it was just created, and a purchase is probably on its way.
 func (q *Queries) ListListingsWithProvider(ctx context.Context) ([]*Listing, error) {
 	rows, err := q.db.QueryContext(ctx, listListingsWithProvider)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Listing
+	for rows.Next() {
+		var i Listing
+		if err := rows.Scan(
+			&i.ID,
+			&i.SecurityID,
+			&i.Exchange,
+			&i.Ticker,
+			&i.Currency,
+			&i.QuoteProvider,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProvidedListings = `-- name: ListProvidedListings :many
+SELECT
+    id, security_id, exchange, ticker, currency, quote_provider
+FROM
+    listings
+WHERE
+    quote_provider IS NOT NULL
+ORDER BY
+    ticker
+`
+
+// Every listing with a provider, sold-out securities included: a history
+// backfill values the past, when they were still held.
+func (q *Queries) ListProvidedListings(ctx context.Context) ([]*Listing, error) {
+	rows, err := q.db.QueryContext(ctx, listProvidedListings)
 	if err != nil {
 		return nil, err
 	}

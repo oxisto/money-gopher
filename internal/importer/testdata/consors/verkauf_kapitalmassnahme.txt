@@ -1,0 +1,45 @@
+Consorsbank • 90318 Nürnberg
+                                                                        Depotnummer:            0123 456 789
+                                                                        1234567890/00
+                                                                        Vermerk der Bank:       1000
+                                                                        2
+
+  Max Mustermann
+  Musterstraße 1                                                        Datum:                  08.10.2026
+  12345 Musterstadt                                                     Seite:                  1 von 2
+
+                                                                        Ordernummer             123456792.001
+                                                                        Orderdatum              08.10.2026
+
+ORDERABRECHNUNG
+
+VERKAUF KAPITALMAßN.  AM 08.10.2026                            AUSSERBOERSLICH CA                 NR. 123456792.001
+
+Bezeichnung                                                                               WKN               ISIN
+WB DISCOVERY SER.A DL-,01                                                                 A3DJQZ            US9344231041
+
+Einheit                                    Umsatz
+ST                                         10,00000
+
+Preis pro Anteil                           30,000000 USD                               FRANCO COURTAGE
+
+Kurswert                                                                                                    300,00 USD
+Kurswert in EUR                                                                                             250,00 EUR
+Devisenkurs                                1,200000 EUR / USD
+Zwischensumme                                                                                               250,00 EUR
+abzgl. Kapitalertragssteuer                24,51%                 100,00 EUR                                  24,51 EUR
+abzgl. Solidaritätszuschlag                 5,50%                  24,51 EUR                                   1,35 EUR
+abzgl. Kirchensteuer                        8,00%                  24,51 EUR                                   1,96 EUR
+
+zugunsten Konto-Nr. 0123456780                                                                              222,18 EUR
+Valuta 08.10.2026
+
+Bestand zulasten Wertpapierrechnung USA/Kanada
+CBF 2126
+
+JAHRESSTEUERBESCHEINIGUNG FOLGT
+
+obl. Barabfindung per Ex-Tag 07.10.2026 wg. Fusion in die Prince Sub
+Inc. (eine Tochter der Paramount Skydance Corp.). Zinszahlung folgt.
+
+Consorsbank ist eine eingetragene Marke der BNP Paribas S.A. Niederlassung Deutschland (AG nach franz. Recht).

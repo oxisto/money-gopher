@@ -48,11 +48,12 @@ func (ING) Parse(text string) ([]StagedTransaction, error) {
 	// has the transaction summary; later pages are tax detail sheets.
 	page1, _, _ := strings.Cut(text, "\f")
 
-	// Storno documents reverse a prior order. We skip them — the original
-	// transaction is already in the books (or should have been skipped too).
-	// "Neuabrechnung nach Storno" is a replacement document and must NOT be skipped.
+	// A Storno of an order reverses a trade. We skip it — the original
+	// trade is already in the books (or should have been skipped too).
+	// A Storno of a payout is a real debit, parsed below as a negative
+	// payout; "Neuabrechnung nach Storno" is the replacement credit.
 	if strings.Contains(page1, "Storno der Ordernummer") ||
-		strings.Contains(page1, "*** Storno ***") {
+		(strings.Contains(page1, "*** Storno ***") && strings.Contains(page1, "Wertpapierabrechnung")) {
 		return nil, fmt.Errorf("storno: %w", ErrSkipped)
 	}
 
@@ -105,9 +106,10 @@ var (
 	ingIBAN     = regexp.MustCompile(`Abrechnungs-IBAN\s+([A-Z]{2}\d{2}[\d ]+)`)
 	ingName     = regexp.MustCompile(`Wertpapierbezeichnung\s+(\S.+)`)
 	ingValuta   = regexp.MustCompile(`Valuta\s+(\d{2}\.\d{2}\.\d{4})`)
-	ingUnitsStk = regexp.MustCompile(`Nominale\s+Stück\s+([\d,]+)`)          // equity buy: "Nominale Stück 13,15412"
-	ingUnitsFV  = regexp.MustCompile(`Nominale\s+[A-Z]{3}\s+([\d.]+,\d+)`)  // bond buy:   "Nominale USD 10.000,00"
-	ingUnitsNom = regexp.MustCompile(`Nominale\s+([\d.,]+)\s+Stück`)         // income:     "361,0823 Stück"
+	ingDatum    = regexp.MustCompile(`Datum:\s+(\d{2}\.\d{2}\.\d{4})`)
+	ingUnitsStk = regexp.MustCompile(`Nominale\s+Stück\s+(\d[\d.]*(?:,\d+)?)`) // equity buy: "Nominale Stück 13,15412"
+	ingUnitsFV  = regexp.MustCompile(`Nominale\s+[A-Z]{3}\s+([\d.]+,\d+)`)     // bond buy:   "Nominale USD 10.000,00"
+	ingUnitsNom = regexp.MustCompile(`Nominale\s+([\d.,]+)\s+Stück`)           // income:     "361,0823 Stück"
 	// Currency on the Kurs line; optional qualifier like "(Festpreisgeschäft)" is tolerated.
 	ingKursCurr = regexp.MustCompile(`Kurs\s+(?:[^\n]*?\s+)?([A-Z]{3})\s`)
 	// Bond price: "Kurs   100,00 %" — a percentage of face value, no currency.
@@ -314,14 +316,21 @@ func ingParseTrade(text string) (StagedTransaction, error) {
 		cashDelta = -total
 
 	case "SELL":
+		// A sale whose costs exceed its proceeds — fractional subscription
+		// rights, typically — is charged, not credited.
 		s, err := ingFindLineAmount(text, "Endbetrag zu Ihren Gunsten", "")
+		sign := int64(1)
 		if err != nil {
-			return StagedTransaction{}, fmt.Errorf("Endbetrag zu Ihren Gunsten: %w", err)
+			if s, err = ingFindLineAmount(text, "Endbetrag zu Ihren Lasten", ""); err != nil {
+				return StagedTransaction{}, fmt.Errorf("Endbetrag zu Ihren Gunsten: %w", err)
+			}
+			sign = -1
 		}
-		cashDelta, err = ingMinor(s)
+		total, err := ingMinor(s)
 		if err != nil {
 			return StagedTransaction{}, fmt.Errorf("cash in: %w", err)
 		}
+		cashDelta = sign * total
 	}
 
 	iban, _ := ingFind(ingIBAN, text, "")
@@ -365,9 +374,17 @@ func ingParseIncome(text string) (StagedTransaction, error) {
 		}
 	}
 
-	// Payment date; fall back to Valuta if not found.
-	dateStr, err := ingFind(ingPayDate, text, "")
-	if err != nil {
+	// Payment date; fall back to Valuta if not found. A Storno and the
+	// Neuabrechnung that follows it keep the original Zahltag, but the money
+	// moves on the day the correction is issued.
+	storno := strings.Contains(text, "*** Storno ***")
+	var dateStr string
+	if storno || strings.Contains(text, "Neuabrechnung nach Storno") {
+		dateStr, err = ingFind(ingDatum, text, "Datum")
+		if err != nil {
+			return StagedTransaction{}, err
+		}
+	} else if dateStr, err = ingFind(ingPayDate, text, ""); err != nil {
 		dateStr, err = ingFind(ingValuta, text, "Zahltag/Valuta")
 		if err != nil {
 			return StagedTransaction{}, err
@@ -385,6 +402,11 @@ func ingParseIncome(text string) (StagedTransaction, error) {
 	}
 
 	cashStr, findErr := ingFindLineAmount(text, "Gesamtbetrag zu Ihren Gunsten", "")
+	sign := int64(1)
+	if findErr != nil && storno {
+		cashStr, findErr = ingFindLineAmount(text, "Gesamtbetrag zu Ihren Lasten", "")
+		sign = -1
+	}
 	if findErr != nil {
 		// Old Vorabpauschale documents (German prepayment tax on fund gains) use
 		// "Gesamtbetrag   0,00" without the "zu Ihren Gunsten" suffix when the
@@ -398,8 +420,10 @@ func ingParseIncome(text string) (StagedTransaction, error) {
 	if err != nil {
 		return StagedTransaction{}, fmt.Errorf("cash delta: %w", err)
 	}
+	cashDelta *= sign
 
-	taxes := ingTaxSum(text)
+	// The tax lines of a Storno are refunds.
+	taxes := sign * ingTaxSum(text)
 
 	iban, _ := ingFind(ingIBAN, text, "")
 	iban = strings.ReplaceAll(iban, " ", "")

@@ -74,6 +74,40 @@ func (q *Queries) GetFxRateBefore(ctx context.Context, arg GetFxRateBeforeParams
 	return &i, err
 }
 
+const listFxRates = `-- name: ListFxRates :many
+SELECT
+    currency, time, rate
+FROM
+    fx_rates
+WHERE
+    currency = ?
+ORDER BY
+    time
+`
+
+func (q *Queries) ListFxRates(ctx context.Context, currency string) ([]*FxRate, error) {
+	rows, err := q.db.QueryContext(ctx, listFxRates, currency)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*FxRate
+	for rows.Next() {
+		var i FxRate
+		if err := rows.Scan(&i.Currency, &i.Time, &i.Rate); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listListingCurrencies = `-- name: ListListingCurrencies :many
 SELECT DISTINCT
     currency

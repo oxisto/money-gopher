@@ -3,6 +3,7 @@ package importer
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -98,10 +99,10 @@ func TestING_ParseAll(t *testing.T) {
 				t.Errorf("SELL CashDelta = %d, want positive", tx.CashDelta)
 			}
 
-			// DIVIDEND: cash must arrive, currency must be set.
+			// DIVIDEND: cash must arrive (leave, for a Storno), currency must be set.
 			if tx.Type == "DIVIDEND" {
-				if tx.CashDelta <= 0 {
-					t.Errorf("DIVIDEND CashDelta = %d, want positive", tx.CashDelta)
+				if storno := strings.Contains(e.Name(), "storno"); storno == (tx.CashDelta > 0) {
+					t.Errorf("DIVIDEND CashDelta = %d, storno = %v", tx.CashDelta, storno)
 				}
 				if tx.Currency == "" {
 					t.Error("DIVIDEND Currency is empty")
@@ -382,6 +383,54 @@ func TestING_ParseTrade_SubscriptionRightsSale(t *testing.T) {
 	}
 }
 
+// TestING_ParseTrade_ThousandsOfShares verifies that a share count with a
+// thousands separator ("Nominale Stück 3.000,00") is read whole, not cut
+// off at the dot.
+func TestING_ParseTrade_ThousandsOfShares(t *testing.T) {
+	text, err := os.ReadFile("testdata/ing/buy.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	re := regexp.MustCompile(`Nominale(\s+)Stück(\s+)[\d.,]+`)
+	big := re.ReplaceAllString(string(text), "Nominale${1}Stück${2}3.000,00")
+	if big == string(text) {
+		t.Fatal("fixture has no Nominale Stück line")
+	}
+
+	tx, err := ingParseTrade(big)
+	if err != nil {
+		t.Fatalf("ingParseTrade() error = %v", err)
+	}
+	if tx.Units != 3000 {
+		t.Errorf("Units = %v, want 3000", tx.Units)
+	}
+}
+
+// TestING_ParseTrade_ChargedSale verifies that a sale whose costs exceed
+// its proceeds — ING then closes with "Endbetrag zu Ihren Lasten" — parses
+// as a SELL with a negative cash delta.
+func TestING_ParseTrade_ChargedSale(t *testing.T) {
+	text, err := os.ReadFile("testdata/ing/sell_subscription_rights.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	charged := strings.Replace(string(text), "Endbetrag zu Ihren Gunsten", "Endbetrag zu Ihren Lasten", 1)
+	if charged == string(text) {
+		t.Fatal("fixture has no Endbetrag zu Ihren Gunsten line")
+	}
+
+	tx, err := ingParseTrade(charged)
+	if err != nil {
+		t.Fatalf("ingParseTrade() error = %v", err)
+	}
+	if tx.Type != "SELL" {
+		t.Errorf("Type = %q, want SELL", tx.Type)
+	}
+	if tx.CashDelta != -12150 {
+		t.Errorf("CashDelta = %d, want -12150", tx.CashDelta)
+	}
+}
+
 // TestING_ParseTrade_ForeignTransactionTax verifies that a foreign financial
 // transaction tax (e.g. France's "Franz. Transaktionssteuer") lands in Taxes,
 // not Fees (Provision) — and that Kurswert + Fees + Taxes reconciles exactly
@@ -411,6 +460,36 @@ func TestING_ParseTrade_ForeignTransactionTax(t *testing.T) {
 	}
 	if tx.CashDelta != -211620 {
 		t.Errorf("CashDelta = %d, want -211620", tx.CashDelta)
+	}
+}
+
+// TestING_ParseIncome_Storno verifies that a cancelled payout is parsed as
+// a negative payout dated the day of the cancellation, with its taxes
+// refunded, rather than skipped: the money really leaves the account, and
+// the Neuabrechnung that follows brings it back.
+func TestING_ParseIncome_Storno(t *testing.T) {
+	text, err := os.ReadFile("testdata/ing/dividend_storno.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	txs, err := ING{}.Parse(string(text))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	tx := txs[0]
+	if tx.Type != "DIVIDEND" {
+		t.Errorf("Type = %q, want DIVIDEND", tx.Type)
+	}
+	if tx.CashDelta != -9889 {
+		t.Errorf("CashDelta = %d, want -9889", tx.CashDelta)
+	}
+	// KapSt 13.12 + Kirchensteuer 1.04 + Soli 0.72, refunded.
+	if tx.Taxes != -1488 {
+		t.Errorf("Taxes = %d, want -1488", tx.Taxes)
+	}
+	if got := tx.Time.Format("2006-01-02"); got != "2025-08-18" {
+		t.Errorf("Time = %s, want 2025-08-18 (the Datum, not the Zahltag)", got)
 	}
 }
 

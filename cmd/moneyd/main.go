@@ -14,6 +14,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"strings"
 	"time"
 
@@ -167,7 +169,23 @@ func run(addr string, dbPath string, quoteInterval time.Duration) error {
 
 	slog.Info("moneyd listening", "addr", addr, "db", dbPath)
 
-	return http.ListenAndServe(addr, mux)
+	// Stop on SIGINT or SIGTERM with the requests in flight finished, so
+	// that the deferred Close reaches the database: lightsql compacts its
+	// write-ahead log only then, and a killed process leaves it growing.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	srv := &http.Server{Addr: addr, Handler: mux}
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	select {
+	case <-ctx.Done():
+	case err := <-errc:
+		return err
+	}
+	slog.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return srv.Shutdown(shutdownCtx)
 }
 
 // builtinAuthPrefix is where the embedded authorization server is mounted on

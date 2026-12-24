@@ -1194,6 +1194,15 @@ type Mutation {
   triggerQuoteUpdate(assetIDs: [ID!]): QuoteUpdateResult!
 
   """
+  Fetches the quote history of every listing with a provider back to the
+  given time, up to its first stored quote: for the first snapshot of a
+  past year and for sold-out positions. Listings that already reach back
+  that far are left as they are. The exchange rates get their full history
+  along. updatedListings counts the listings that received quotes.
+  """
+  backfillQuotes(from: Time!): QuoteUpdateResult!
+
+  """
   Stores a price by hand: a valuation of an asset without a quote feed, or
   a correction. A quote at the same time is replaced.
   """
