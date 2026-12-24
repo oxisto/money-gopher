@@ -24,17 +24,61 @@ type loaders struct {
 	schedules  map[string]*persistence.Schedule
 	// docs by cash account: transaction ID → its documents, oldest link first.
 	docs map[string]map[string][]*persistence.Document
+	// docTxs by document: the transactions it describes, loaded for a
+	// whole person at once (docTxsLoaded by person) the first time any
+	// document asks.
+	docTxs       map[string][]*persistence.Transaction
+	docTxsLoaded map[string]bool
+	// accountTxs by cash account: every transaction on it, oldest first.
+	accountTxs map[string][]*persistence.Transaction
 }
 
 type loadersKey struct{}
 
 func withLoaders(ctx context.Context) context.Context {
 	return context.WithValue(ctx, loadersKey{}, &loaders{
-		accounts:   map[string]*persistence.CashAccount{},
-		portfolios: map[string]*persistence.Portfolio{},
-		securities: map[string]*persistence.Security{},
-		schedules:  map[string]*persistence.Schedule{},
-		docs:       map[string]map[string][]*persistence.Document{},
+		accounts:     map[string]*persistence.CashAccount{},
+		portfolios:   map[string]*persistence.Portfolio{},
+		securities:   map[string]*persistence.Security{},
+		schedules:    map[string]*persistence.Schedule{},
+		docs:         map[string]map[string][]*persistence.Document{},
+		docTxs:       map[string][]*persistence.Transaction{},
+		docTxsLoaded: map[string]bool{},
+		accountTxs:   map[string][]*persistence.Transaction{},
+	})
+}
+
+// documentTransactions is what a document describes: imported from it or
+// confirmed by it. The first document of a person to ask loads them for
+// all of the person's documents in one query; an import list of hundreds
+// of documents asked one query each before.
+func documentTransactions(ctx context.Context, db *persistence.DB, personID, documentID string) ([]*persistence.Transaction, error) {
+	l := loadersFrom(ctx)
+	if l == nil {
+		return db.ListTransactionsByDocument(ctx, documentID)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.docTxsLoaded[personID] {
+		rows, err := db.ListTransactionsByDocumentsOfPerson(ctx, personID)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			tx := row.Transaction
+			l.docTxs[row.DocumentID] = append(l.docTxs[row.DocumentID], &tx)
+		}
+		l.docTxsLoaded[personID] = true
+	}
+	return l.docTxs[documentID], nil
+}
+
+// cashAccountTransactions is every transaction on the account, oldest
+// first, loaded once per request: a staged row's search for a double
+// asks for the same account row after row.
+func cashAccountTransactions(ctx context.Context, db *persistence.DB, accountID string) ([]*persistence.Transaction, error) {
+	return memo(ctx, func(l *loaders) map[string][]*persistence.Transaction { return l.accountTxs }, accountID, func() ([]*persistence.Transaction, error) {
+		return db.ListTransactionsByCashAccount(ctx, sql.NullString{String: accountID, Valid: true})
 	})
 }
 

@@ -720,6 +720,10 @@ func (r *PlanResolver) Status(ctx context.Context) (*PlanStatusResolver, error) 
 	if err != nil {
 		return nil, err
 	}
+	if len(points) == 0 {
+		// Nothing projected yet: no month to stand against.
+		return nil, nil
+	}
 	month := monthStart(now)
 	i := sort.Search(len(points), func(i int) bool { return !points[i].Month.Before(month) })
 	if i >= len(points) {
