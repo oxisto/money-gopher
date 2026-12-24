@@ -480,8 +480,17 @@
 					<h3 class="mt-3 mb-1 text-xs font-medium text-muted">What moved it</h3>
 					<ul class="num text-[13px]">
 						{#each [...winners, ...losers] as m (m.asset.id)}
+							{@const parts = [
+								{ label: 'value change', amount: m.returns.valueChange.amount },
+								{ label: 'sold', amount: m.returns.realized.amount },
+								{ label: 'payouts', amount: m.returns.income.amount },
+								{ label: 'costs', amount: -m.returns.costs.amount }
+							].filter((p) => p.amount)}
 							<li class="flex items-center justify-between gap-3 border-t border-line py-1">
-								<span class="truncate">{m.asset.displayName}</span>
+								<span class="min-w-0">
+									<span class="block truncate">{m.asset.displayName}</span>
+									<span class="block truncate text-xs text-muted">{parts.map((p) => `${signed(p.amount)} ${p.label}`).join(' · ')}</span>
+								</span>
 								<span class="whitespace-nowrap {toneOf(m.returns.total.amount)}">{signed(m.returns.total.amount)}</span>
 							</li>
 						{/each}
