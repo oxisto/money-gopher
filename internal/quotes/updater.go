@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"time"
 
 	"github.com/oxisto/money-gopher/internal/fx"
@@ -145,30 +146,76 @@ func (u *Updater) backfillListing(ctx context.Context, listing *persistence.List
 		return 0, err
 	}
 
-	var stored int
-	err = u.DB.Tx(ctx, func(q *persistence.Queries) error {
-		stored = 0 // the transaction may be retried
-		for _, quote := range quotes {
-			if !quote.Time.Before(to) {
+	// A history in another currency is converted before the store, with
+	// the rates loaded once: a lookup per quote inside the transaction
+	// held the database for a minute per listing.
+	rates, err := u.rates(ctx, quotes, listing.Currency)
+	if err != nil {
+		return 0, err
+	}
+	var params []persistence.CreateQuoteParams
+	for _, quote := range quotes {
+		if !quote.Time.Before(to) {
+			continue
+		}
+		price := quote.Price
+		if quote.Currency != "" && quote.Currency != listing.Currency {
+			if price, err = fx.Convert(ctx, rates, price, quote.Currency, listing.Currency, quote.Time); err != nil {
 				continue
 			}
-			price := quote.Price
-			if quote.Currency != "" && quote.Currency != listing.Currency {
-				var err error
-				if price, err = fx.Convert(ctx, q, price, quote.Currency, listing.Currency, quote.Time); err != nil {
-					continue
-				}
-			}
-			if err := q.CreateQuote(ctx, persistence.CreateQuoteParams{
-				ListingID: listing.ID, Time: quote.Time.UTC(), Price: price,
-			}); err != nil {
+		}
+		params = append(params, persistence.CreateQuoteParams{ListingID: listing.ID, Time: quote.Time.UTC(), Price: price})
+	}
+
+	err = u.DB.Tx(ctx, func(q *persistence.Queries) error {
+		for _, p := range params {
+			if err := q.CreateQuote(ctx, p); err != nil {
 				return err
 			}
-			stored++
 		}
 		return nil
 	})
-	return stored, err
+	if err != nil {
+		return 0, err
+	}
+	return len(params), nil
+}
+
+// rates loads the ECB rates the quotes' currencies and the listing's
+// need, once each, into a store that answers from memory.
+func (u *Updater) rates(ctx context.Context, quotes []Quote, currency string) (*rateStore, error) {
+	store := &rateStore{rates: map[string][]*persistence.FxRate{}}
+	for _, quote := range quotes {
+		for _, c := range []string{quote.Currency, currency} {
+			if c == "" || c == "EUR" {
+				continue
+			}
+			if _, seen := store.rates[c]; seen {
+				continue
+			}
+			rates, err := u.DB.ListFxRates(ctx, c)
+			if err != nil {
+				return nil, err
+			}
+			store.rates[c] = rates
+		}
+	}
+	return store, nil
+}
+
+// rateStore implements fx.RateStore from rates loaded once per currency,
+// oldest first.
+type rateStore struct {
+	rates map[string][]*persistence.FxRate
+}
+
+func (s *rateStore) GetFxRateBefore(_ context.Context, arg persistence.GetFxRateBeforeParams) (*persistence.FxRate, error) {
+	rates := s.rates[arg.Currency]
+	i := sort.Search(len(rates), func(i int) bool { return rates[i].Time.After(arg.Time) }) - 1
+	if i < 0 {
+		return nil, sql.ErrNoRows
+	}
+	return rates[i], nil
 }
 
 // instrument describes a listing to a provider: its own attributes and
