@@ -95,6 +95,24 @@
 	</svg>
 {/snippet}
 
+{#snippet cashAccount(a: NonNullable<typeof data>['cashAccounts'][number], nested: boolean)}
+	{@const href = `/cash-accounts/${a.id}`}
+	<a
+		{href}
+		onclick={onnavigate}
+		aria-current={isActive(href) ? 'page' : undefined}
+		title={a.displayName}
+		class="flex items-center gap-2.5 rounded-md py-1.5 pr-2 text-[13px] {nested ? 'pl-6' : 'pl-2'}
+			{isActive(href) ? 'bg-hover' : 'hover:bg-hover'}"
+	>
+		<span class="size-1.5 rounded-full {a.kind === 'LOAN' ? 'bg-neg' : 'bg-gold'}"></span>
+		<span class="flex-1 truncate">{a.displayName}</span>
+		<span class="num text-xs text-muted" title={a.estimated ? 'estimated' : undefined}>
+			{a.estimated ? '≈ ' : ''}{formatMoneyCompact(a.balance)}
+		</span>
+	</a>
+{/snippet}
+
 <nav aria-label="Main" class="flex h-full flex-col gap-4 px-3 py-3.5">
 	<!-- On small screens the layout's top bar already shows the logo. -->
 	<a href="/" onclick={onnavigate} class="hidden items-center gap-2.5 px-1.5 font-semibold tracking-tight md:flex">
@@ -172,6 +190,7 @@
 	</div>
 
 	{#if data && (data.portfolios.length || data.cashAccounts.length)}
+		{@const settled = new Set(data.portfolios.map((p) => p.cashAccount?.id))}
 		<div class="flex flex-col gap-px">
 			<div class="px-2 pb-1 text-[11px] font-medium text-muted">Accounts</div>
 			{#each data.portfolios as p (p.id)}
@@ -180,6 +199,7 @@
 					{href}
 					onclick={onnavigate}
 					aria-current={isActive(href) ? 'page' : undefined}
+					title={p.displayName}
 					class="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px]
 						{isActive(href) ? 'bg-hover' : 'hover:bg-hover'}"
 				>
@@ -187,22 +207,12 @@
 					<span class="flex-1 truncate">{p.displayName}</span>
 					<span class="num text-xs text-muted">{formatMoneyCompact(p.snapshot.totalMarketValue)}</span>
 				</a>
+				{#each data.cashAccounts.filter((a) => a.id === p.cashAccount?.id) as a (a.id)}
+					{@render cashAccount(a, true)}
+				{/each}
 			{/each}
-			{#each data.cashAccounts as a (a.id)}
-				{@const href = `/cash-accounts/${a.id}`}
-				<a
-					{href}
-					onclick={onnavigate}
-					aria-current={isActive(href) ? 'page' : undefined}
-					class="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px]
-						{isActive(href) ? 'bg-hover' : 'hover:bg-hover'}"
-				>
-					<span class="size-1.5 rounded-full {a.kind === 'LOAN' ? 'bg-neg' : 'bg-gold'}"></span>
-					<span class="flex-1 truncate">{a.displayName}</span>
-					<span class="num text-xs text-muted" title={a.estimated ? 'estimated' : undefined}>
-						{a.estimated ? '≈ ' : ''}{formatMoneyCompact(a.balance)}
-					</span>
-				</a>
+			{#each data.cashAccounts.filter((a) => !settled.has(a.id)) as a (a.id)}
+				{@render cashAccount(a, false)}
 			{/each}
 		</div>
 	{/if}
