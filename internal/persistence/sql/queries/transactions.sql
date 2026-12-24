@@ -218,3 +218,11 @@ WHERE
     AND time <= ?
 ORDER BY
     time;
+
+-- name: SetTransactionTransfer :one
+-- Makes an existing cash movement one leg of a transfer.
+UPDATE transactions
+SET
+    transfer_id = ?
+WHERE
+    id = ? RETURNING *;

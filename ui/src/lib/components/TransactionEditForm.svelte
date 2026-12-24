@@ -31,6 +31,32 @@
 		}
 	`);
 
+	const linkTransfer = graphql(`
+		mutation LinkTransfer($id: ID!, $account: ID!) {
+			linkTransfer(transactionID: $id, counterpartAccountID: $account) {
+				id
+			}
+		}
+	`);
+	// A deposit or withdrawal that was money moved between own accounts
+	// becomes one leg of a transfer, the other leg created on the account
+	// chosen here.
+	let transferAccountID = $state('');
+	let linking = $state(false);
+	const canLink = $derived((tx.type === 'DEPOSIT_CASH' || tx.type === 'WITHDRAW_CASH') && !tx.transferID);
+	async function makeTransfer() {
+		if (!transferAccountID) return;
+		linking = true;
+		error = null;
+		const result = await mutate(linkTransfer, { id: tx.id, account: transferAccountID });
+		linking = false;
+		if (result.error) {
+			error = result.error;
+			return;
+		}
+		onsaved();
+	}
+
 	// Convert a Date to the datetime-local input format (local time).
 	function toDatetimeLocal(d: Date): string {
 		const copy = new Date(d);
@@ -117,6 +143,23 @@
 	<TextField bind:value={cashDelta} label="Cash delta" placeholder="e.g. 1000.00 or -50.00" />
 	<TextField bind:value={currency} label="Currency" maxlength={3} required />
 	<TextField bind:value={note} label="Note" placeholder="Shown as the title, e.g. Gehalt Oktober" />
+
+	{#if canLink}
+		<div class="flex flex-wrap items-end gap-2 border-t border-line pt-3 sm:col-span-2 lg:col-span-4">
+			<SelectField bind:value={transferAccountID} label={tx.type === 'WITHDRAW_CASH' ? 'Money went to' : 'Money came from'}>
+				<option value="">Not a transfer between own accounts</option>
+				{#each cashAccounts.filter((a) => a.id !== tx.cashAccount?.id) as a (a.id)}
+					<option value={a.id}>{a.displayName}</option>
+				{/each}
+			</SelectField>
+			<Button variant="secondary" disabled={!transferAccountID || linking} onclick={makeTransfer}>
+				{linking ? 'Linking…' : 'Make it a transfer'}
+			</Button>
+			<p class="basis-full text-xs text-muted">
+				The other leg is booked on that account at the same date with the opposite sign, and the two are linked.
+			</p>
+		</div>
+	{/if}
 
 	<div class="flex items-end gap-2 sm:col-span-2 lg:col-span-4">
 		<Button type="submit">Save changes</Button>

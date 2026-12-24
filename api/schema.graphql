@@ -1290,6 +1290,13 @@ type Mutation {
   deleteTransaction(id: ID!): ID!
   "Books both legs of a transfer in one go; see Transfer."
   createTransfer(input: CreateTransferInput!): Transfer!
+  """
+  Makes an existing deposit or withdrawal one leg of a transfer with one
+  of the person's other accounts: the other leg is created there at the
+  same time with the opposite sign, and the two are linked. For a
+  statement row that turned out to be money moved between own accounts.
+  """
+  linkTransfer(transactionID: ID!, counterpartAccountID: ID!): Transfer!
 
   "A schedule that books writes its past occurrences right away."
   createSchedule(input: CreateScheduleInput!): Schedule!

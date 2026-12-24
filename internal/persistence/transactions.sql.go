@@ -803,6 +803,49 @@ func (q *Queries) ListTransactionsByScheduleOccurrence(ctx context.Context, arg 
 	return items, nil
 }
 
+const setTransactionTransfer = `-- name: SetTransactionTransfer :one
+UPDATE transactions
+SET
+    transfer_id = ?
+WHERE
+    id = ? RETURNING id, type, time, portfolio_id, security_id, cash_account_id, units, price, fees, taxes, cash_delta, currency, source, created_at, document_id, price_currency, fx_rate, transfer_id, schedule_id, scheduled_for, note
+`
+
+type SetTransactionTransferParams struct {
+	TransferID sql.NullString
+	ID         string
+}
+
+// Makes an existing cash movement one leg of a transfer.
+func (q *Queries) SetTransactionTransfer(ctx context.Context, arg SetTransactionTransferParams) (*Transaction, error) {
+	row := q.db.QueryRowContext(ctx, setTransactionTransfer, arg.TransferID, arg.ID)
+	var i Transaction
+	err := row.Scan(
+		&i.ID,
+		&i.Type,
+		&i.Time,
+		&i.PortfolioID,
+		&i.SecurityID,
+		&i.CashAccountID,
+		&i.Units,
+		&i.Price,
+		&i.Fees,
+		&i.Taxes,
+		&i.CashDelta,
+		&i.Currency,
+		&i.Source,
+		&i.CreatedAt,
+		&i.DocumentID,
+		&i.PriceCurrency,
+		&i.FxRate,
+		&i.TransferID,
+		&i.ScheduleID,
+		&i.ScheduledFor,
+		&i.Note,
+	)
+	return &i, err
+}
+
 const unlinkScheduleTransactions = `-- name: UnlinkScheduleTransactions :exec
 UPDATE transactions
 SET

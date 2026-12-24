@@ -97,8 +97,8 @@ export function labelOf(type: string): string {
   const labels: Record<string, string> = {
     BUY: "Buy",
     SELL: "Sell",
-    DELIVERY_INBOUND: "Transfer in",
-    DELIVERY_OUTBOUND: "Transfer out",
+    DELIVERY_INBOUND: "Securities delivered in",
+    DELIVERY_OUTBOUND: "Securities delivered out",
     DIVIDEND: "Dividend",
     INTEREST: "Interest",
     DEPOSIT_CASH: "Deposit",

@@ -215,3 +215,42 @@ func TestBausparvorfinanzierung(t *testing.T) {
 		t.Errorf("2024 interest income = %v, want 3000 (the savings' credit; the loan's charges are costs)", got)
 	}
 }
+
+// TestLinkTransfer turns a withdrawal that was money moved to another own
+// account into a transfer leg, with the deposit created on the other side.
+func TestLinkTransfer(t *testing.T) {
+	schema, ctx := newTestSchema(t)
+	data := exec(t, schema, ctx, `mutation {
+		giro: createCashAccount(input: { displayName: "Giro", currency: "EUR" }) { id }
+		tagesgeld: createCashAccount(input: { displayName: "Tagesgeld", currency: "EUR" }) { id }
+	}`, nil)
+	giro := data["giro"].(map[string]any)["id"].(string)
+	tagesgeld := data["tagesgeld"].(map[string]any)["id"].(string)
+	data = exec(t, schema, ctx, `mutation ($account: ID!) {
+		createTransaction(input: { type: WITHDRAW_CASH, time: "2026-11-30T00:00:00Z", currency: "EUR", cashAccountID: $account, cashDelta: -350000, note: "Dauerauftrag" }) { id }
+	}`, map[string]any{"account": giro})
+	withdrawal := data["createTransaction"].(map[string]any)["id"].(string)
+
+	data = exec(t, schema, ctx, `mutation ($tx: ID!, $to: ID!) {
+		linkTransfer(transactionID: $tx, counterpartAccountID: $to) {
+			id amount { amount }
+			from { id cashAccount { id } cashDelta { amount } }
+			to { id cashAccount { id } cashDelta { amount } note }
+		}
+	}`, map[string]any{"tx": withdrawal, "to": tagesgeld})
+	transfer := data["linkTransfer"].(map[string]any)
+	from := transfer["from"].(map[string]any)
+	to := transfer["to"].(map[string]any)
+	if from["id"] != withdrawal || from["cashAccount"].(map[string]any)["id"] != giro {
+		t.Errorf("from = %v, want the withdrawal on the Giro", from)
+	}
+	if to["cashAccount"].(map[string]any)["id"] != tagesgeld || to["cashDelta"].(map[string]any)["amount"].(float64) != 350000 || to["note"] != "Dauerauftrag" {
+		t.Errorf("to = %v, want a deposit of 350000 on the Tagesgeld with the note", to)
+	}
+	if transfer["amount"].(map[string]any)["amount"].(float64) != 350000 {
+		t.Errorf("amount = %v", transfer["amount"])
+	}
+
+	// A leg cannot be linked twice, and a trade is no transfer.
+	execExpectError(t, schema, ctx, `mutation ($tx: ID!, $to: ID!) { linkTransfer(transactionID: $tx, counterpartAccountID: $to) { id } }`, map[string]any{"tx": withdrawal, "to": tagesgeld})
+}

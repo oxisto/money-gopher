@@ -608,6 +608,14 @@ deferred.
   chart (actual, expected, 25–75 and 10–90 % bands, money put in), the
   assumptions edited in place. Not yet: the tax layer and inflation, the
   agent's plan tool, bucket correlations.
+- **A statement row that was a transfer.** `linkTransfer(transactionID,
+  counterpartAccountID)` makes an existing deposit or withdrawal one leg
+  of a transfer: the other leg is created on the counterpart account at
+  the same time with the opposite sign and the two are linked, like a
+  manual transfer. The transaction edit dialog offers it for a deposit or
+  withdrawal that is no leg yet ("Money went to / came from"). The
+  delivery types are labelled "Securities delivered in/out" so that they
+  are not mistaken for it.
 - **Year in review** (`/year?year=`): a statement for a closed period, on
   two printed pages. Page one is the summary: three tiles (net worth at the
   year's end against 1 January, the change split into put in and earned,
