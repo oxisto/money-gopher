@@ -317,8 +317,8 @@ func consorsTaxSum(text string) (int64, error) {
 
 // consorsParseStatement reads a monthly Kontoauszug of the
 // Verrechnungskonto. Settlements of trades ("EFFEKTEN") and payouts
-// ("ZINS/DIVID.") are left out, their own documents carry them with the
-// detail the statement lacks; transfers and the bank's retroactive tax
+// ("ZINS/DIVID.", their Stornos "STO/BERICHT.") are left out, their own
+// documents carry them with the detail the statement lacks; transfers and the bank's retroactive tax
 // adjustments ("Nachtr. Verlustverrechnung") are the rows that count.
 // Rows carry no year: it is the statement's, or the one before for a
 // December row on a January statement.
@@ -344,7 +344,9 @@ func consorsParseStatement(text string) ([]StagedTransaction, error) {
 			continue
 		}
 		head := strings.TrimSpace(m[1])
-		if strings.HasPrefix(head, "ZINS/DIVID.") || strings.HasPrefix(head, "EFFEKTEN") {
+		// A payout's Storno ("STO/BERICHT.") has its own note like the
+		// payout itself.
+		if strings.HasPrefix(head, "ZINS/DIVID.") || strings.HasPrefix(head, "EFFEKTEN") || strings.HasPrefix(head, "STO/BERICHT.") {
 			continue
 		}
 

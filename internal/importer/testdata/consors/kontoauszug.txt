@@ -31,6 +31,9 @@ KAPST1 GUTS.                                              05.10. 8610   05.10.  
 ZINS/DIVID.                                               15.10. 8809                14.10.                                                            1,00+
   APPLE INC.
   WKN: 865985
+STO/BERICHT.                                              15.10. 8809   15.10.                                         1,00-
+  APPLE INC.
+  WKN: 865985
 *** Kontostand zum 14.10. ***                                                                                                                     11.001,01+
 EFFEKTEN NR.0123456789001                                 22.10. 8808   24.10.                                                                     3.300,00+
   WP-ABRECHNUNG 0123456789001
