@@ -604,6 +604,14 @@ deferred.
   chart (actual, expected, 25–75 and 10–90 % bands, money put in), the
   assumptions edited in place. Not yet: the tax layer and inflation, the
   agent's plan tool, bucket correlations.
+- **Year in review.** `/year?year=` is the page to hand someone at the
+  table: net worth on 1 January and at the year's end with the change split
+  into money put in and money earned (`Query.netWorthAt(times)`), the
+  realized income with the schedules' still-expected payouts as a forecast,
+  each depot's return for the year (`returnsByYear`), and each account's
+  balance, movements and interest, every block with the prior year beside
+  it. `@media print` in `app.css` hides the shell, forces the light tokens
+  and sets A4, so Safari prints a clean sheet.
 
 **Where M4 landed:**
 

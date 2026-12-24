@@ -878,6 +878,50 @@ type Query {
   spaced times from the period's start up to now (at least 2, at most 365).
   """
   netWorthHistory(period: Period!, points: Int = 60): [NetWorthPoint!]!
+  """
+  The active person's net worth at each of the given times (at most 366),
+  in the order given: the year's first and last day for a review.
+  """
+  netWorthAt(times: [Time!]!): [NetWorthPoint!]!
+}
+
+input PlanAssumptionInput {
+  bucket: PlanBucket!
+  "The share of every contribution, 0–1; the declared shares are scaled to sum to one."
+  weight: Float
+  "The compound annual growth rate, −1 to 1; the bucket's default when omitted."
+  annualReturn: Float
+  "The annual volatility, 0 or more; the bucket's default when omitted."
+  volatility: Float
+}
+
+input CreatePlanInput {
+  displayName: String!
+  "Any time in the first month; the current month when omitted."
+  start: Time
+  "1 to 600; 240 when omitted."
+  horizonMonths: Int
+  "In minor units; the net worth at start when omitted."
+  startingAmount: Int
+  "Per month, in minor units; from the schedules when omitted."
+  contribution: Int
+  "0 to 0.1; 0 when omitted."
+  annualCost: Float
+  assumptions: [PlanAssumptionInput!]
+}
+
+input UpdatePlanInput {
+  displayName: String
+  start: Time
+  horizonMonths: Int
+  startingAmount: Int
+  "Back to the net worth at start."
+  clearStartingAmount: Boolean
+  contribution: Int
+  "Back to the schedules."
+  clearContribution: Boolean
+  annualCost: Float
+  assumptions: [PlanAssumptionInput!]
 }
 
 input PlanAssumptionInput {
