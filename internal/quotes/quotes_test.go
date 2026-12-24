@@ -83,3 +83,61 @@ func TestING_LatestQuote(t *testing.T) {
 		t.Error("expected an error without an ISIN")
 	}
 }
+
+// TestYahoo_History resolves an ISIN to the symbol of the exchange that
+// quotes in the listing's currency and reads the daily closes, skipping
+// days without a trade.
+func TestYahoo_History(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/finance/search":
+			if got := r.URL.Query().Get("q"); got != "DE0008404005" {
+				t.Errorf("q = %q, want DE0008404005", got)
+			}
+			// The US listing comes first in the search, the home one second.
+			w.Write([]byte(`{"quotes":[{"symbol":"ALIZF","exchange":"PNK"},{"symbol":"ALV.DE","exchange":"GER"}]}`))
+		case "/v8/finance/chart/ALV.DE":
+			q := r.URL.Query()
+			if q.Get("interval") != "1d" || q.Get("period1") != "1735689600" || q.Get("period2") != "1767225600" {
+				t.Errorf("query = %v", q)
+			}
+			w.Write([]byte(`{"chart":{"result":[{"meta":{"currency":"EUR"},
+				"timestamp":[1735803000,1735889400,1735975800],
+				"indicators":{"quote":[{"close":[290.5,null,292.25]}]}}]}}`))
+		case "/v8/finance/chart/ALIZF":
+			t.Error("the US listing was tried before the home one")
+			w.Write([]byte(`{"chart":{"result":[{"meta":{"currency":"USD"},"timestamp":[],"indicators":{"quote":[{"close":[]}]}}]}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	y := NewYahoo()
+	y.BaseURL = srv.URL
+
+	from, to := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	quotes, err := y.History(context.Background(), Instrument{Ticker: "DE0008404005", ISIN: "DE0008404005", Currency: "EUR"}, from, to)
+	if err != nil {
+		t.Fatalf("History() error = %v", err)
+	}
+	if len(quotes) != 2 {
+		t.Fatalf("quotes = %d, want 2 (the null close is skipped)", len(quotes))
+	}
+	if quotes[0].Price.StringPrec(2) != "290.50" || !quotes[0].Time.Equal(time.Unix(1735803000, 0)) {
+		t.Errorf("quotes[0] = %s at %v", quotes[0].Price.StringPrec(2), quotes[0].Time)
+	}
+	if quotes[1].Price.StringPrec(2) != "292.25" {
+		t.Errorf("quotes[1] = %s, want 292.25", quotes[1].Price.StringPrec(2))
+	}
+
+	// A symbol quoted in another currency than the listing comes back
+	// marked with its currency, never as if it were the listing's.
+	quotes, err = y.History(context.Background(), Instrument{Ticker: "ALV.DE", Currency: "USD"}, from, to)
+	if err != nil {
+		t.Fatalf("History() in another currency: error = %v", err)
+	}
+	if len(quotes) != 2 || quotes[0].Currency != "EUR" {
+		t.Errorf("quotes in another currency = %+v, want 2 marked EUR", quotes)
+	}
+}

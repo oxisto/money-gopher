@@ -389,7 +389,17 @@ deferred.
   price is the fallback only before any trade carried a price. The
   scheduled quote refresh skips securities that are sold out or redeemed
   (`ListListingsWithProvider`); an explicit `triggerQuoteUpdate` with IDs
-  still fetches them. The import's "Create
+  still fetches them. `backfillQuotes(from)` fills the history of every
+  provided listing, sold-out ones included, from `from` up to its first
+  stored quote, so past snapshots value positions at market: a provider
+  that keeps a history (`quotes.HistoryProvider`, Yahoo's daily closes,
+  an ISIN ticker resolved to Yahoo's symbol in the listing's currency)
+  answers for its own listings and for those whose provider has none,
+  such as ING. Yahoo's search knows a US stock only on its home exchange
+  while ING lists it in euros: that history comes back in dollars and is
+  converted at each day's ECB rate, so the rates get their full history
+  first. Bonds are on no feed with a history and keep the trade-price
+  fallback. The import's "Create
   security" dialog makes a listing (ticker = ISIN, the document's price
   currency, ING quotes), so this works without a trip to the Securities page.
 - **Account kinds and estimates (M10, step 1).** `cash_accounts.kind`

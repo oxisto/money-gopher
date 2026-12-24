@@ -236,3 +236,27 @@ DELETE FROM quotes
 WHERE
     listing_id = ?
     AND time = ?;
+
+-- name: ListProvidedListings :many
+-- Every listing with a provider, sold-out securities included: a history
+-- backfill values the past, when they were still held.
+SELECT
+    *
+FROM
+    listings
+WHERE
+    quote_provider IS NOT NULL
+ORDER BY
+    ticker;
+
+-- name: GetFirstQuote :one
+SELECT
+    *
+FROM
+    quotes
+WHERE
+    listing_id = ?
+ORDER BY
+    time
+LIMIT
+    1;

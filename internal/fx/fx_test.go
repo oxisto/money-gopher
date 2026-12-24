@@ -109,6 +109,14 @@ func TestUpdater(t *testing.T) {
 	if n, _ := db.CountFxRates(ctx, "USD"); n != 2 {
 		t.Errorf("USD rates = %d, want 2 (upsert, not duplicates)", n)
 	}
+
+	// A backfill asks for the full history whatever is stored already.
+	if n, err := u.Backfill(ctx); err != nil || n != 2 {
+		t.Fatalf("Backfill() = %d, %v; want 2, nil", n, err)
+	}
+	if got := *requested; got[len(got)-1] != "eurofxref-hist.xml" {
+		t.Errorf("the backfill requested %v, want the full history", got)
+	}
 }
 
 func TestConvert(t *testing.T) {

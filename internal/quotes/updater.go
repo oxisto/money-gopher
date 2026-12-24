@@ -2,6 +2,7 @@ package quotes
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -71,23 +72,114 @@ func (u *Updater) update(ctx context.Context, listings []*persistence.Listing) (
 	return updated, errs
 }
 
-// updateListing fetches and stores one quote.
-func (u *Updater) updateListing(ctx context.Context, listing *persistence.Listing) error {
-	provider, ok := u.Registry.Get(listing.QuoteProvider.String)
-	if !ok {
-		return fmt.Errorf("unknown quote provider %q", listing.QuoteProvider.String)
+// Backfill fills the quote history of every provided listing from `from`
+// up to its first stored quote, the sold-out ones included, so that past
+// snapshots value positions at what they were worth and not at what they
+// cost. A listing whose history already reaches back to `from` is left
+// alone, so is everything from its first stored quote on. The exchange
+// rates get their full history too. It returns the number of listings
+// that received quotes and the collected errors of the ones that failed.
+func (u *Updater) Backfill(ctx context.Context, from time.Time) (filled int, errs error) {
+	listings, err := u.DB.ListProvidedListings(ctx)
+	if err != nil {
+		return 0, err
 	}
 
+	// The rates first: a history found only in another currency is
+	// converted with them as it is stored.
+	if u.FX != nil {
+		if _, err := u.FX.Backfill(ctx); err != nil {
+			errs = errors.Join(errs, fmt.Errorf("fx rates: %w", err))
+		}
+	}
+
+	for _, listing := range listings {
+		n, err := u.backfillListing(ctx, listing, from)
+		if err != nil {
+			errs = errors.Join(errs, fmt.Errorf("listing %s (%s): %w", listing.ID, listing.Ticker, err))
+			continue
+		}
+		if n > 0 {
+			filled++
+		}
+	}
+	return filled, errs
+}
+
+// backfillListing fetches and stores the quotes of one listing between
+// `from` and its first stored quote, and returns how many it stored. A
+// history quoted in another currency, a US stock that ING lists in
+// euros but Yahoo knows on the NYSE, is converted at the ECB reference
+// rate of each day; a day without a rate is left out.
+func (u *Updater) backfillListing(ctx context.Context, listing *persistence.Listing, from time.Time) (int, error) {
+	to := time.Now()
+	first, err := u.DB.GetFirstQuote(ctx, listing.ID)
+	switch {
+	case err == nil:
+		if !first.Time.After(from) {
+			return 0, nil
+		}
+		to = first.Time
+	case !errors.Is(err, sql.ErrNoRows):
+		return 0, err
+	}
+
+	provider, ok := u.Registry.History(listing.QuoteProvider.String)
+	if !ok {
+		return 0, fmt.Errorf("no provider keeps a history for %q", listing.QuoteProvider.String)
+	}
+
+	ins, err := u.instrument(ctx, listing)
+	if err != nil {
+		return 0, err
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+
+	quotes, err := provider.History(ctx, ins, from, to)
+	if err != nil {
+		return 0, err
+	}
+
+	var stored int
+	err = u.DB.Tx(ctx, func(q *persistence.Queries) error {
+		stored = 0 // the transaction may be retried
+		for _, quote := range quotes {
+			if !quote.Time.Before(to) {
+				continue
+			}
+			price := quote.Price
+			if quote.Currency != "" && quote.Currency != listing.Currency {
+				var err error
+				if price, err = fx.Convert(ctx, q, price, quote.Currency, listing.Currency, quote.Time); err != nil {
+					continue
+				}
+			}
+			if err := q.CreateQuote(ctx, persistence.CreateQuoteParams{
+				ListingID: listing.ID, Time: quote.Time.UTC(), Price: price,
+			}); err != nil {
+				return err
+			}
+			stored++
+		}
+		return nil
+	})
+	return stored, err
+}
+
+// instrument describes a listing to a provider: its own attributes and
+// the security's external identifiers, which providers like ING go by.
+func (u *Updater) instrument(ctx context.Context, listing *persistence.Listing) (Instrument, error) {
 	ins := Instrument{
 		Ticker:   listing.Ticker,
 		Exchange: listing.Exchange.String,
 		Currency: listing.Currency,
 	}
 
-	// Providers like ING identify instruments by external identifiers.
 	identifiers, err := u.DB.ListSecurityIdentifiers(ctx, listing.SecurityID)
 	if err != nil {
-		return err
+		return ins, err
 	}
 	for _, id := range identifiers {
 		switch id.Kind {
@@ -96,6 +188,20 @@ func (u *Updater) updateListing(ctx context.Context, listing *persistence.Listin
 		case "WKN":
 			ins.WKN = id.Value
 		}
+	}
+	return ins, nil
+}
+
+// updateListing fetches and stores one quote.
+func (u *Updater) updateListing(ctx context.Context, listing *persistence.Listing) error {
+	provider, ok := u.Registry.Get(listing.QuoteProvider.String)
+	if !ok {
+		return fmt.Errorf("unknown quote provider %q", listing.QuoteProvider.String)
+	}
+
+	ins, err := u.instrument(ctx, listing)
+	if err != nil {
+		return err
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
