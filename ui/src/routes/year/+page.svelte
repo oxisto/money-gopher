@@ -77,6 +77,17 @@
 	const depotTotal = $derived(sumDepots('total', 'now'));
 	const depotPriorTotal = $derived(sumDepots('total', 'before'));
 
+	// The cash accounts as one row beside the depots: interest received as
+	// payouts, loan interest and fees as costs.
+	const accountsRow = $derived.by(() => {
+		const received = accounts.reduce((s, a) => s + Math.max(a.interest, 0), 0);
+		const paid = accounts.reduce((s, a) => s + Math.min(a.interest, 0) - a.fees, 0);
+		const before = accounts.reduce((s, a) => s + a.priorInterest, 0);
+		return { received, costs: paid, total: received + paid, before };
+	});
+	const everything = $derived(depotTotal + accountsRow.total);
+	const priorEverything = $derived(depotPriorTotal + accountsRow.before);
+
 	// The accounts' year: balances, interest, fees, and the taxes withheld
 	// on everything that settled there.
 	const inYearOf = (y: number) => (t: { time: Date }) => t.time.getUTCFullYear() === y;
@@ -500,8 +511,8 @@
 
 		</div>
 
-		<Panel title="Depots">
-			{#if depots.length}
+		<Panel title="Depots and accounts">
+			{#if depots.length || accounts.length}
 				<table class="num w-full text-[13px]">
 					<thead>
 						<tr class="text-xs text-muted">
@@ -528,20 +539,32 @@
 								<td class="{cell} text-muted">{d.before ? signed(d.before.total.amount) : '—'}</td>
 							</tr>
 						{/each}
-						{#if depots.length > 1}
+						{#if accounts.length}
+							<tr class="border-t border-line">
+								<td class="py-1">Cash accounts</td>
+								<td class={cell}>—</td>
+								<td class={cell}>{signed(accountsRow.received)}</td>
+								<td class={cell}>{accountsRow.costs ? signed(accountsRow.costs) : '—'}</td>
+								<td class={cell}>—</td>
+								<td class="{cell} font-semibold {toneOf(accountsRow.total)}">{signed(accountsRow.total)}</td>
+								<td class={cell}>—</td>
+								<td class="{cell} text-muted">{signed(accountsRow.before)}</td>
+							</tr>
+						{/if}
+						{#if depots.length + (accounts.length ? 1 : 0) > 1}
 							<tr class="border-t border-line font-semibold">
-								<td class="py-1">All depots</td>
+								<td class="py-1">All together</td>
 								<td colspan="4"></td>
-								<td class="{cell} {toneOf(depotTotal)}">{signed(depotTotal)}</td>
+								<td class="{cell} {toneOf(everything)}">{signed(everything)}</td>
 								<td></td>
-								<td class="{cell} text-muted">{signed(depotPriorTotal)}</td>
+								<td class="{cell} text-muted">{signed(priorEverything)}</td>
 							</tr>
 						{/if}
 					</tbody>
 				</table>
 				<p class="mt-1 text-xs text-muted print:hidden">
-					Sales are the profit or loss of completed sales before costs; payouts are gross; value change is how the open
-					positions moved net of what was bought and sold. Return is time-weighted.
+					Sales are the profit or loss of completed sales before costs; payouts are gross, the accounts' interest net of
+					taxes; value change is how the open positions moved net of what was bought and sold. Return is time-weighted.
 				</p>
 			{:else}
 				<p class="text-sm text-muted">No depot had a transaction in {year}.</p>
