@@ -134,10 +134,13 @@ func (u *Updater) backfillListing(ctx context.Context, listing *persistence.List
 		return 0, err
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	// The fetch has a minute; the store afterwards must not inherit a
+	// deadline a slow feed has used up, or the transaction is rolled
+	// back under it.
+	fetchCtx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 
-	quotes, err := provider.History(ctx, ins, from, to)
+	quotes, err := provider.History(fetchCtx, ins, from, to)
 	if err != nil {
 		return 0, err
 	}
