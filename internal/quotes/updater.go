@@ -167,15 +167,7 @@ func (u *Updater) backfillListing(ctx context.Context, listing *persistence.List
 		params = append(params, persistence.CreateQuoteParams{ListingID: listing.ID, Time: quote.Time.UTC(), Price: price})
 	}
 
-	err = u.DB.Tx(ctx, func(q *persistence.Queries) error {
-		for _, p := range params {
-			if err := q.CreateQuote(ctx, p); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
+	if err := u.DB.CreateQuotes(ctx, params); err != nil {
 		return 0, err
 	}
 	return len(params), nil
