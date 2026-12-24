@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math/big"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -162,6 +163,20 @@ func TestConsors_ParsePayout(t *testing.T) {
 	}
 	if coupon.ISIN != "US172967JT97" || coupon.SecurityHint != "Citigroup Inc. DL-Notes 2015(25)" {
 		t.Errorf("security = %q %q", coupon.ISIN, coupon.SecurityHint)
+	}
+}
+
+// TestConsors_ParseStorno: a payout taken back after a tax
+// reclassification is a negative dividend with the taxes refunded.
+func TestConsors_ParseStorno(t *testing.T) {
+	text := strings.ReplaceAll(consorsFixture(t, "dividende_usd.txt"), "Netto zugunsten", "Netto zulasten") +
+		"\nStorno wegen geänderter steuerrelevanter Daten, US-Reklassifizierung. Es erfolgen 2 Neuabrechnungen.\n"
+	txs, err := (Consors{}).Parse(text)
+	if err != nil {
+		t.Fatalf("Parse(storno) error = %v", err)
+	}
+	if tx := txs[0]; tx.Type != "DIVIDEND" || tx.CashDelta != -165 || tx.Taxes != -27 || tx.Note != "Storno" {
+		t.Errorf("storno = %+v", tx)
 	}
 }
 

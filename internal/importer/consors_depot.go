@@ -43,8 +43,9 @@ var (
 
 	consorsHolding = regexp.MustCompile(`(?m)^\s*(\d[\d.]*(?:,\d+)?)\s+Stück\s*$`)
 	consorsValuta  = regexp.MustCompile(`Valuta\s+(\d{2}\.\d{2}\.\d{4})`)
-	// "Netto zugunsten  IBAN DE00 1234 5678 9012 3456 78  7,23 EUR".
-	consorsNet = regexp.MustCompile(`(?m)^\s*Netto zugunsten\s+IBAN\s+([A-Z]{2}[\d ]+?)\s{2,}(\d[\d.]*,\d{2})\s+EUR\s*$`)
+	// "Netto zugunsten  IBAN DE00 1234 5678 9012 3456 78  7,23 EUR"; a Storno
+	// takes the payout back, "Netto zulasten".
+	consorsNet = regexp.MustCompile(`(?m)^\s*Netto (zugunsten|zulasten)\s+IBAN\s+([A-Z]{2}[\d ]+?)\s{2,}(\d[\d.]*,\d{2})\s+EUR\s*$`)
 
 	// A statement row: text, booking date, posting number, value date,
 	// amount with its sign after it.
@@ -243,7 +244,9 @@ func consorsParseTrade(text string) (StagedTransaction, error) {
 // consorsParsePayout reads a Dividenden-, Zins- or Ertragsgutschrift. A
 // foreign payout is converted by the bank; the net in euros is what
 // arrives. The taxes are the German ones, as the ING parser counts them;
-// the foreign withholding is left out on both for now.
+// the foreign withholding is left out on both for now. A Storno, issued
+// when the payout is reclassified for tax and followed by a
+// Neuabrechnung, takes the net back and refunds the taxes.
 func consorsParsePayout(text string) (StagedTransaction, error) {
 	sec := consorsSecurity.FindStringSubmatch(text)
 	if sec == nil {
@@ -273,7 +276,7 @@ func consorsParsePayout(text string) (StagedTransaction, error) {
 	if n == nil {
 		return StagedTransaction{}, fmt.Errorf("could not find Netto zugunsten")
 	}
-	net, err := ingMinor(n[2])
+	net, err := ingMinor(n[3])
 	if err != nil {
 		return StagedTransaction{}, fmt.Errorf("net: %w", err)
 	}
@@ -281,6 +284,11 @@ func consorsParsePayout(text string) (StagedTransaction, error) {
 	taxes, err := consorsTaxSum(text)
 	if err != nil {
 		return StagedTransaction{}, err
+	}
+	note := ""
+	if n[1] == "zulasten" {
+		net, taxes = -net, -taxes
+		note = "Storno"
 	}
 
 	return StagedTransaction{
@@ -293,7 +301,8 @@ func consorsParsePayout(text string) (StagedTransaction, error) {
 		SecurityHint:   consorsSecurityName(sec[1]),
 		ISIN:           sec[3],
 		SecurityKind:   ingSecurityKind(sec[1], consorsPayoutKind(text) == "Zinsgutschrift"),
-		SettlementIBAN: strings.ReplaceAll(n[1], " ", ""),
+		SettlementIBAN: strings.ReplaceAll(n[2], " ", ""),
+		Note:           note,
 	}, nil
 }
 
