@@ -284,7 +284,16 @@ Deleted from v1: all buf/proto/Connect artifacts (`buf*.yaml`, `mgo.proto`, `gen
   export; "Abschluss" is interest with the same-day "Steuer" folded into its
   Taxes; the export carries no own IBAN, so rows are tagged
   "Tagesgeld <account number>" and the review matches the number against
-  `cash_accounts.reference`.
+  `cash_accounts.reference`. The same parser reads the depot's documents: an
+  Orderabrechnung (Sparplan fractions included), the Dividenden-, Zins-
+  and Ertragsgutschrift (net in euros, German taxes; the foreign
+  withholding is left out as on ING), and the Verrechnungskonto's monthly
+  Kontoauszug, whose settlement rows ("EFFEKTEN", "ZINS/DIVID.") are left
+  to those documents while transfers and the "Nachtr. Verlustverrechnung"
+  tax adjustments are kept; a row's year is the statement's, or the one
+  before across New Year. Trades name the account by number only, so the
+  IBAN is derived from Consorsbank's one Bankleitzahl and the number is
+  the review hint. Kontoabschluss and Zinsinformation are skipped.
 - `SKIPPED` added to `DocumentState` enum and `documents.state` CHECK constraint.
 - `transaction_date` column on `documents`: extracted from first staged transaction
   during processing; used to sort the import list chronologically (`NULLS LAST`

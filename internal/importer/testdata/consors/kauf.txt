@@ -1,0 +1,40 @@
+Consorsbank • 90318 Nürnberg
+                                                                        Depotnummer:            0123 456 789
+                                                                        1234567890/00
+                                                                        Vermerk der Bank:       1000
+                                                                        2
+
+  Max Mustermann
+  Musterstraße 1                                                        Datum:                  15.03.2024
+  12345 Musterstadt                                                     Seite:                  1 von 1
+
+                                                                        Ordernummer             123456789.001
+                                                                        Orderdatum              15.03.2024
+
+ORDERABRECHNUNG
+
+KAUF                  AM 15.03.2024 UM 09:31:59                SPARPLAN                           NR. 123456789.001
+
+Bezeichnung                                                                               WKN               ISIN
+COCA-COLA CO.    DL-,25                                                                   850663            US1912161007
+
+Einheit                                    Umsatz
+ST                                         0,50000
+
+Preis pro Anteil                           56,000000 EUR
+
+Kurswert                                                                                                     28,00 EUR
+Provision                                                                                                     0,42 EUR
+
+zulasten Konto-Nr. 0123456780                                                                                28,42 EUR
+Valuta 19.03.2024
+
+Bestand zugunsten Girosammelverwahrung
+CBF 2126
+
+Die Order wurde an folgender Börse gehandelt: SPARPLAN TRADEGATE
+Sparplanname: US-Trio
+
+Beratungsfreies Geschäft
+
+Consorsbank ist eine eingetragene Marke der BNP Paribas S.A. Niederlassung Deutschland (AG nach franz. Recht).

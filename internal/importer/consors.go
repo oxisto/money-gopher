@@ -24,11 +24,47 @@ type Consors struct{}
 func (Consors) Name() string { return "consors" }
 
 func (Consors) Matches(text string) bool {
+	if consorsIsUmsatz(text) {
+		return true
+	}
+	return strings.Contains(text, "Consorsbank") &&
+		(consorsIsTrade(text) || consorsIsPayout(text) || consorsIsStatement(text) || consorsIsNotice(text))
+}
+
+// consorsIsUmsatz is the fingerprint of the Umsatzübersicht CSV.
+func consorsIsUmsatz(text string) bool {
 	text = strings.TrimLeft(text, "\uFEFF\r\n ")
 	return strings.HasPrefix(text, "Allgemeine Informationen") && strings.Contains(text, "Kontoumsätze")
 }
 
+// Parse tells the documents apart: the CSV of a cash account, and the
+// depot's trades, payouts, statements and notices (consors_depot.go).
 func (Consors) Parse(text string) ([]StagedTransaction, error) {
+	switch {
+	case consorsIsUmsatz(text):
+		return consorsParseUmsatz(text)
+	case consorsIsTrade(text):
+		tx, err := consorsParseTrade(text)
+		if err != nil {
+			return nil, err
+		}
+		return []StagedTransaction{tx}, nil
+	case consorsIsPayout(text):
+		tx, err := consorsParsePayout(text)
+		if err != nil {
+			return nil, err
+		}
+		return []StagedTransaction{tx}, nil
+	case consorsIsStatement(text):
+		return consorsParseStatement(text)
+	case consorsIsNotice(text):
+		return consorsParseNotice(text)
+	}
+	return nil, fmt.Errorf("unknown Consorsbank document")
+}
+
+// consorsParseUmsatz reads the Umsatzübersicht CSV.
+func consorsParseUmsatz(text string) ([]StagedTransaction, error) {
 	lines := strings.Split(strings.ReplaceAll(strings.TrimPrefix(text, "\uFEFF"), "\r\n", "\n"), "\n")
 
 	hint := ""

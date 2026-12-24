@@ -1,0 +1,52 @@
+Consorsbank • 90318 Nürnberg
+                                                                        Depotnummer:            0123456789
+                                                                        1234567890/00
+                                                                        Vermerk der Bank:       1000
+                                                                        2
+
+  Max Mustermann
+  Musterstraße 1                                                        Datum:                  21.05.2025
+  12345 Musterstadt                                                     Seite:                  1 von 2
+
+ Dividendengutschrift
+
+ Wertpapierbezeichnung                                                                     WKN               ISIN
+ Apple Inc. Registered Shares o.N.                                                         865985            US0378331005
+
+ Bestand
+ 10 Stück
+
+ Dividende pro Stück 0,25 USD                                           Schlusstag 11.05.2025
+
+ Brutto in USD                                                                                                 2,50 USD
+ abzgl. Quellensteuer                     15,00 % von                   2,50 USD                               0,38 USD
+ Zwischensumme in USD                                                                                          2,12 USD
+
+ Devisenkurs                              1,100000 USD / EUR
+
+ Brutto in EUR                                                                                                 2,27 EUR
+ Quellensteuer in EUR                                                                                          0,35 EUR
+ Zwischensumme in EUR                                                                                          1,92 EUR
+ abzgl. Kapitalertragsteuer               24,51 % von                   1,00 EUR                               0,25 EUR
+  1350B513-13A0-D741-ECEC-28042F48A4C5
+ abzgl. Kirchensteuer                      8,00 % von                   0,25 EUR                               0,02 EUR
+
+ Netto zugunsten                          IBAN DE00 1234 5678 9012 3456 78                                     1,65 EUR
+ Valuta 15.05.2025                                                      BIC   CSDBDE71XXX
+
+ Anrechenbare Quellensteuer               15,00 % von                   2,50 USD                               0,35 EUR
+
+ Bitte beachten Sie die weiteren Informationen auf Seite 2.
+
+Consorsbank ist eine eingetragene Marke der BNP Paribas S.A. Niederlassung Deutschland (AG nach franz. Recht).
+
+                                                                        Depotnummer:            0123456789
+                                                                        Datum:                  21.05.2025
+                                                                        Seite:                  2 von 2
+
+Details zur Abrechnung
+
+Steuerpflichtiger Gesamtertrag                                                                                 2,27 EUR
+Mit Verrechnungstopf "Allgemein" verrechnet                                                                    0,00 EUR
+Mit Sparerpauschbetrag verrechnet                                                                              0,92 EUR
+Bemessungsgrundlage für Kapitalertragsteuer gesamt                                                             1,00 EUR
