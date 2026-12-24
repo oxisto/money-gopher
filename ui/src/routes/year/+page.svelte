@@ -79,17 +79,6 @@
 	const paidOut = $derived(income.dividends + income.interest);
 	const priorPaidOut = $derived(priorIncome.dividends + priorIncome.interest);
 
-	// The cash accounts as one row beside the depots: interest received as
-	// payouts, loan interest and fees as costs.
-	const accountsRow = $derived.by(() => {
-		const received = accounts.reduce((s, a) => s + Math.max(a.interest, 0), 0);
-		const paid = accounts.reduce((s, a) => s + Math.min(a.interest, 0) - a.fees, 0);
-		const before = accounts.reduce((s, a) => s + a.priorInterest, 0);
-		return { received, costs: paid, total: received + paid, before };
-	});
-	const everything = $derived(depotTotal + accountsRow.total);
-	const priorEverything = $derived(depotPriorTotal + accountsRow.before);
-
 	// The accounts' year: balances, interest, fees, and the taxes withheld
 	// on everything that settled there.
 	const inYearOf = (y: number) => (t: { time: Date }) => t.time.getUTCFullYear() === y;
@@ -151,19 +140,22 @@
 		{
 			label: data.current ? 'Net worth today' : `Net worth on 31 Dec ${year}`,
 			value: plain(end.netWorth.amount),
-			sub: `${plain(start.netWorth.amount)} on 1 Jan`
+			sub: `${plain(start.netWorth.amount)} on 1 Jan`,
+			href: '/'
 		},
 		{
 			label: `Change in ${year}`,
 			value: signed(change),
 			sub: `${signed(putIn)} put in · ${signed(earnedNet)} earned${income.rentTax ? ' after tax assumed' : ''}`,
-			tone: toneOf(change)
+			tone: toneOf(change),
+			href: '/cash-flow'
 		},
 		{
 			label: income.rentTax ? `Earned in ${year}, after tax assumed on rent` : `Earned in ${year}`,
 			value: signed(earnedNet),
 			sub: `${signed(paidOut + income.rent - income.rentTax + income.sales)} paid out and sold · ${signed(valueChange)} value change${ledger.loanInterest ? ` · ${signed(ledger.loanInterest)} loan interest` : ''}`,
-			tone: toneOf(earnedNet)
+			tone: toneOf(earnedNet),
+			href: `/income?year=${year}`
 		}
 	]);
 
@@ -305,7 +297,7 @@
 					{#each allocation.slices as s (s.kind)}
 						<li class="grid grid-cols-[0.75rem_1fr_auto_2.75rem_2.75rem] items-center gap-2.5 border-t border-line py-1">
 							<span class="size-2.5 rounded-[3px] {s.color}"></span>
-							<span class="truncate">{s.label}</span>
+							<a href="/holdings" class="truncate hover:underline">{s.label}</a>
 							<span>{plain(s.value)}</span>
 							<span class="text-right">{(s.share * 100).toFixed(0)}%</span>
 							<span class="text-right text-muted">{(priorShare(s.kind) * 100).toFixed(0)}%</span>
@@ -355,6 +347,9 @@
 		</Panel>
 
 		<Panel title="What paid out, by month">
+			{#snippet aside()}
+				<a href="/income?year={year}" class="text-xs text-muted hover:text-fg print:hidden">Income page →</a>
+			{/snippet}
 			<svg viewBox="0 0 300 110" class="h-auto w-full" role="img" aria-label="Dividends, interest and rent per month of {year}, against {prior}">
 				{#each monthly as m, i (i)}
 					{@const x = 6 + i * 24.5}
@@ -388,18 +383,18 @@
 					</thead>
 					<tbody>
 						<tr class="border-t border-line">
-							<td class="py-1">Dividends & coupons</td>
+							<td class="py-1"><a href="/income?year={year}" class="hover:underline">Dividends & coupons</a></td>
 							<td class={cell}>{signed(income.dividends)}</td>
 							<td class="{cell} text-muted">{signed(priorIncome.dividends)}</td>
 						</tr>
 						<tr class="border-t border-line">
-							<td class="py-1">Interest</td>
+							<td class="py-1"><a href="/income?year={year}" class="hover:underline">Interest</a></td>
 							<td class={cell}>{signed(income.interest)}</td>
 							<td class="{cell} text-muted">{signed(priorIncome.interest)}</td>
 						</tr>
 						{#if income.rent || priorIncome.rent}
 							<tr class="border-t border-line">
-								<td class="py-1">Rent{income.rent ? `, after ${Math.round((income.rentTax / income.rent) * 100)}% income tax assumed` : ''}</td>
+								<td class="py-1"><a href="/income?year={year}" class="hover:underline">Rent</a>{income.rent ? `, after ${Math.round((income.rentTax / income.rent) * 100)}% income tax assumed` : ''}</td>
 								<td class={cell}>{signed(income.rent - income.rentTax)}</td>
 								<td class="{cell} text-muted">{signed(priorIncome.rent - priorIncome.rentTax)}</td>
 							</tr>
@@ -412,12 +407,12 @@
 							</tr>
 						{/if}
 						<tr class="border-t border-line">
-							<td class="py-1">Completed sales</td>
+							<td class="py-1"><a href="/income?year={year}" class="hover:underline">Completed sales</a></td>
 							<td class="{cell} {toneOf(income.sales)}">{signed(income.sales)}</td>
 							<td class="{cell} text-muted">{signed(priorIncome.sales)}</td>
 						</tr>
 						<tr class="border-t border-line">
-							<td class="py-1">Value change of the holdings</td>
+							<td class="py-1"><a href="/holdings" class="hover:underline">Value change of the holdings</a></td>
 							<td class="{cell} {toneOf(valueChange)}">{signed(valueChange)}</td>
 							<td class="{cell} text-muted">{signed(priorValueChange)}</td>
 						</tr>
@@ -501,7 +496,7 @@
 							].filter((p) => p.amount)}
 							<li class="flex items-center justify-between gap-3 border-t border-line py-1">
 								<span class="min-w-0">
-									<span class="block truncate">{m.asset.displayName}</span>
+									<a href="/holdings/{m.asset.id}" class="block truncate hover:underline">{m.asset.displayName}</a>
 									<span class="block truncate text-xs text-muted">{parts.map((p) => `${signed(p.amount)} ${p.label}`).join(' · ')}</span>
 								</span>
 								<span class="whitespace-nowrap {toneOf(m.returns.total.amount)}">{signed(m.returns.total.amount)}</span>
@@ -513,8 +508,8 @@
 
 		</div>
 
-		<Panel title="Depots and accounts">
-			{#if depots.length || accounts.length}
+		<Panel title="Depots">
+			{#if depots.length}
 				<table class="num w-full text-[13px]">
 					<thead>
 						<tr class="text-xs text-muted">
@@ -541,32 +536,20 @@
 								<td class="{cell} text-muted">{d.before ? signed(d.before.total.amount) : '—'}</td>
 							</tr>
 						{/each}
-						{#if accounts.length}
-							<tr class="border-t border-line">
-								<td class="py-1">Cash accounts</td>
-								<td class={cell}>—</td>
-								<td class={cell}>{signed(accountsRow.received)}</td>
-								<td class={cell}>{accountsRow.costs ? signed(accountsRow.costs) : '—'}</td>
-								<td class={cell}>—</td>
-								<td class="{cell} font-semibold {toneOf(accountsRow.total)}">{signed(accountsRow.total)}</td>
-								<td class={cell}>—</td>
-								<td class="{cell} text-muted">{signed(accountsRow.before)}</td>
-							</tr>
-						{/if}
-						{#if depots.length + (accounts.length ? 1 : 0) > 1}
+						{#if depots.length > 1}
 							<tr class="border-t border-line font-semibold">
-								<td class="py-1">All together</td>
+								<td class="py-1">All depots</td>
 								<td colspan="4"></td>
-								<td class="{cell} {toneOf(everything)}">{signed(everything)}</td>
+								<td class="{cell} {toneOf(depotTotal)}">{signed(depotTotal)}</td>
 								<td></td>
-								<td class="{cell} text-muted">{signed(priorEverything)}</td>
+								<td class="{cell} text-muted">{signed(depotPriorTotal)}</td>
 							</tr>
 						{/if}
 					</tbody>
 				</table>
 				<p class="mt-1 text-xs text-muted print:hidden">
-					Sales are the profit or loss of completed sales before costs; payouts are gross, the accounts' interest net of
-					taxes; value change is how the open positions moved net of what was bought and sold. Return is time-weighted.
+					Sales are the profit or loss of completed sales before costs; payouts are gross; value change is how the open
+					positions moved net of what was bought and sold. Return is time-weighted.
 				</p>
 			{:else}
 				<p class="text-sm text-muted">No depot had a transaction in {year}.</p>
@@ -589,7 +572,7 @@
 							{#each holdings as h (h.asset.id)}
 								<tr class="border-t border-line">
 									<td class="max-w-0 py-1">
-										<span class="block truncate" title={h.asset.displayName}>{h.asset.displayName}</span>
+										<a href="/holdings/{h.asset.id}" class="block truncate hover:underline" title={h.asset.displayName}>{h.asset.displayName}</a>
 									</td>
 									<td class="{cell} print:hidden">{h.units.toLocaleString('de-DE', { maximumFractionDigits: 4 })}</td>
 									<td class={cell}>{plain(h.value.amount)}</td>
