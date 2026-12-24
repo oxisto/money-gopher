@@ -14,6 +14,14 @@ const Holdings = graphql(
 					totalProfitOrLoss { amount currency }
 					performance(period: ALL_TIME) { timeWeightedReturn }
 					positions { ...HoldingPosition }
+					closedPositions {
+						asset { id displayName kind }
+						closedAt
+						realized { amount currency }
+						income { amount currency }
+						costs { amount currency }
+						total { amount currency }
+					}
 				}
 			}
 		}

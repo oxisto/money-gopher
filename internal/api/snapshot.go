@@ -348,6 +348,75 @@ func (r *SnapshotResolver) Returns(args struct{ Period string }) (*ReturnsResolv
 	}, nil
 }
 
+// ClosedPositions resolves PortfolioSnapshot.closedPositions: the
+// securities whose units net to nothing by the snapshot time although
+// they had transactions, each with its lifetime returns.
+func (r *SnapshotResolver) ClosedPositions(ctx context.Context) ([]*ClosedPositionResolver, error) {
+	type group struct {
+		units    float64
+		closedAt time.Time
+		txs      []*persistence.Transaction
+	}
+	groups := map[string]*group{}
+	var order []string
+	for _, tx := range r.txs {
+		if !tx.SecurityID.Valid || tx.Time.After(r.snap.Time) {
+			continue
+		}
+		g, seen := groups[tx.SecurityID.String]
+		if !seen {
+			g = &group{}
+			groups[tx.SecurityID.String] = g
+			order = append(order, tx.SecurityID.String)
+		}
+		g.txs = append(g.txs, tx)
+		switch tx.Type {
+		case "BUY", "DELIVERY_INBOUND":
+			g.units += tx.Units
+		case "SELL", "DELIVERY_OUTBOUND":
+			g.units -= tx.Units
+			if tx.Time.After(g.closedAt) {
+				g.closedAt = tx.Time
+			}
+		}
+	}
+
+	out := []*ClosedPositionResolver{}
+	for _, id := range order {
+		g := groups[id]
+		if g.closedAt.IsZero() || g.units > 1e-6 {
+			continue
+		}
+		security, err := r.db.GetSecurity(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, &ClosedPositionResolver{
+			asset:    &AssetResolver{db: r.db, security: security},
+			closedAt: g.closedAt,
+			returns:  finance.ReturnsOver(g.txs, time.Time{}, r.snap.Time, r.quote),
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].closedAt.After(out[j].closedAt) })
+	return out, nil
+}
+
+// ClosedPositionResolver resolves the ClosedPosition GraphQL type.
+type ClosedPositionResolver struct {
+	asset    *AssetResolver
+	closedAt time.Time
+	returns  finance.Returns
+}
+
+func (r *ClosedPositionResolver) Asset() *AssetResolver  { return r.asset }
+func (r *ClosedPositionResolver) ClosedAt() graphql.Time { return graphql.Time{Time: r.closedAt} }
+func (r *ClosedPositionResolver) Realized() Money {
+	return money(r.returns.Realized, r.returns.Currency)
+}
+func (r *ClosedPositionResolver) Income() Money { return money(r.returns.Income, r.returns.Currency) }
+func (r *ClosedPositionResolver) Costs() Money  { return money(r.returns.Costs, r.returns.Currency) }
+func (r *ClosedPositionResolver) Total() Money  { return money(r.returns.Total, r.returns.Currency) }
+
 // ReturnsByYear resolves PortfolioSnapshot.returnsByYear: one Returns per
 // calendar year from the first transaction's to the snapshot's, the last
 // one ending at the snapshot time.

@@ -375,9 +375,11 @@ deferred.
   pages), Import inbox, Income (`/gains` redirects), Securities, People.
   Shared pieces: `ui/StatStrip`, `Panel`, `Segmented`, `Dialog`, `Icon`,
   `describeTransaction`/`labelOf`, `formatSignedMoney`/`toneOf`.
-  Open: ⌘K palette, a combined household view (needs backend support),
-  closed positions on Holdings, a daily-change column (needs
-  previous-day quotes).
+  Closed positions are a collapsed "No longer held" panel under the
+  holdings (`PortfolioSnapshot.closedPositions`: the securities whose
+  units net to nothing, with when the last left and their lifetime
+  returns). Open: ⌘K palette, a combined household view (needs backend
+  support), a daily-change column (needs previous-day quotes).
 - **Houdini replaced by gql.tada.** Houdini tied the SvelteKit version to
   its own (it blocked SvelteKit 3), ran a second codegen beside kit's, and
   its normalized cache was mostly worked around with forced refetches.

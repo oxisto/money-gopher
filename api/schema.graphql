@@ -267,6 +267,27 @@ type PortfolioSnapshot {
   returns(period: Period!): Returns!
   "The same per calendar year, from the first transaction's year to the snapshot's."
   returnsByYear: [Returns!]!
+  """
+  The securities once held in this portfolio and sold out or redeemed by
+  the snapshot time, most recently closed first, with what they earned
+  over their whole time here.
+  """
+  closedPositions: [ClosedPosition!]!
+}
+
+"ClosedPosition is a security that was held once and is not any more."
+type ClosedPosition {
+  asset: Asset!
+  "When the last of it left: the last sale, redemption or delivery out."
+  closedAt: Time!
+  "The FIFO profit or loss of all its sales, before costs."
+  realized: Money!
+  "Everything it paid out while held, gross."
+  income: Money!
+  "Every fee and tax it cost."
+  costs: Money!
+  "realized + income − costs."
+  total: Money!
 }
 
 """
