@@ -219,6 +219,13 @@ WHERE
 ORDER BY
     time;
 
+-- name: SetTransactionTransfer :one
+-- Makes an existing cash movement one leg of a transfer.
+UPDATE transactions
+SET
+    transfer_id = ?
+WHERE
+    id = ? RETURNING *;
 -- name: ListTransactionsByDocumentsOfPerson :many
 -- Every transaction any document of the person describes, with the
 -- document it belongs to, for loading a whole import list at once.

@@ -100,6 +100,74 @@ func (r *RootResolver) CreateTransfer(ctx context.Context, args struct{ Input Cr
 	return &TransferResolver{db: r.db, from: created[0], to: created[1]}, nil
 }
 
+// LinkTransfer resolves Mutation.linkTransfer: an existing deposit or
+// withdrawal becomes one leg of a transfer, the other leg created on the
+// counterpart account with the opposite sign at the same time.
+func (r *RootResolver) LinkTransfer(ctx context.Context, args struct {
+	TransactionID        graphql.ID
+	CounterpartAccountID graphql.ID
+}) (*TransferResolver, error) {
+	person, err := auth.PersonFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tx, err := r.getOwnedTransaction(ctx, person, string(args.TransactionID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("transaction %q not found", args.TransactionID)
+	} else if err != nil {
+		return nil, err
+	}
+	if tx.Type != "DEPOSIT_CASH" && tx.Type != "WITHDRAW_CASH" {
+		return nil, fmt.Errorf("only a deposit or a withdrawal can become a transfer leg, not a %s", tx.Type)
+	}
+	if tx.TransferID.Valid {
+		return nil, errors.New("this is a transfer leg already")
+	}
+	if !tx.CashAccountID.Valid || tx.CashAccountID.String == string(args.CounterpartAccountID) {
+		return nil, errors.New("a transfer needs two different accounts")
+	}
+	counterpart, err := r.db.GetCashAccount(ctx, persistence.GetCashAccountParams{ID: string(args.CounterpartAccountID), PersonID: person.ID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("cash account %q not found", args.CounterpartAccountID)
+	} else if err != nil {
+		return nil, err
+	}
+	if counterpart.Currency != tx.Currency {
+		return nil, fmt.Errorf("%s is in %s, not %s", counterpart.DisplayName, counterpart.Currency, tx.Currency)
+	}
+
+	otherType := "DEPOSIT_CASH"
+	if tx.Type == "DEPOSIT_CASH" {
+		otherType = "WITHDRAW_CASH"
+	}
+	transferID := sql.NullString{String: uuid.NewString(), Valid: true}
+	var other *persistence.Transaction
+	err = r.db.Tx(ctx, func(q *persistence.Queries) error {
+		if other, err = q.CreateTransaction(ctx, persistence.CreateTransactionParams{
+			ID:            uuid.NewString(),
+			Type:          otherType,
+			Time:          tx.Time,
+			CashAccountID: sql.NullString{String: counterpart.ID, Valid: true},
+			CashDelta:     -tx.CashDelta,
+			Currency:      tx.Currency,
+			Note:          tx.Note,
+			Source:        "MANUAL",
+			TransferID:    transferID,
+		}); err != nil {
+			return err
+		}
+		tx, err = q.SetTransactionTransfer(ctx, persistence.SetTransactionTransferParams{TransferID: transferID, ID: tx.ID})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if tx.Type == "WITHDRAW_CASH" {
+		return &TransferResolver{db: r.db, from: tx, to: other}, nil
+	}
+	return &TransferResolver{db: r.db, from: other, to: tx}, nil
+}
+
 func (r *TransferResolver) ID() graphql.ID { return graphql.ID(r.from.TransferID.String) }
 func (r *TransferResolver) Time() graphql.Time {
 	return graphql.Time{Time: r.from.Time}
