@@ -165,6 +165,9 @@ func TestUpdater(t *testing.T) {
 type historian struct {
 	fake
 	from, to time.Time
+	// currency marks the quotes as another exchange's; empty for the
+	// instrument's own.
+	currency string
 }
 
 func (h *historian) History(_ context.Context, ins Instrument, from, to time.Time) ([]Quote, error) {
@@ -173,7 +176,7 @@ func (h *historian) History(_ context.Context, ins Instrument, from, to time.Tim
 	price, _ := persistence.NewDecimal("100")
 	var quotes []Quote
 	for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
-		quotes = append(quotes, Quote{Price: price, Time: day})
+		quotes = append(quotes, Quote{Price: price, Time: day, Currency: h.currency})
 	}
 	return quotes, nil
 }
@@ -245,5 +248,33 @@ func TestBackfill(t *testing.T) {
 	hist.ins = nil
 	if filled, err := updater.Backfill(ctx, from); err != nil || filled != 0 || len(hist.ins) != 0 {
 		t.Errorf("Backfill() again = %d, %v, %d calls; want 0, nil, 0", filled, err, len(hist.ins))
+	}
+
+	// A history in dollars for a euro listing is converted at the day's
+	// rate; a day without a rate is left out rather than stored unconverted.
+	foreign, err := db.CreateListing(ctx, persistence.CreateListingParams{
+		ID: "l2", SecurityID: security.ID, Ticker: "US4592001014", Currency: "EUR",
+		QuoteProvider: sql.NullString{String: "fake", Valid: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rate, _ := persistence.NewDecimal("1.25")
+	if err := db.CreateFxRate(ctx, persistence.CreateFxRateParams{Currency: "USD", Time: from.AddDate(0, 0, 1), Rate: rate}); err != nil {
+		t.Fatal(err)
+	}
+	hist.currency = "USD"
+	if filled, err := updater.Backfill(ctx, from); err != nil || filled != 1 {
+		t.Fatalf("Backfill() of the foreign listing = %d, %v; want 1, nil", filled, err)
+	}
+	quotes, err = db.ListQuotes(ctx, persistence.ListQuotesParams{ListingID: foreign.ID, Time: time.Time{}, Time_2: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(quotes) == 0 || !quotes[0].Time.Equal(from.AddDate(0, 0, 1)) {
+		t.Fatalf("foreign quotes = %+v, want the first on the first day with a rate", quotes)
+	}
+	if quotes[0].Price.StringPrec(2) != "80.00" {
+		t.Errorf("converted price = %s, want 80.00 (100 USD at 1.25)", quotes[0].Price.StringPrec(2))
 	}
 }

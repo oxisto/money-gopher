@@ -131,9 +131,13 @@ func TestYahoo_History(t *testing.T) {
 		t.Errorf("quotes[1] = %s, want 292.25", quotes[1].Price.StringPrec(2))
 	}
 
-	// A symbol quoted in another currency than the listing is refused
-	// rather than stored as if it were euros.
-	if _, err := y.History(context.Background(), Instrument{Ticker: "ALV.DE", Currency: "USD"}, from, to); err == nil {
-		t.Error("expected an error for a currency mismatch")
+	// A symbol quoted in another currency than the listing comes back
+	// marked with its currency, never as if it were the listing's.
+	quotes, err = y.History(context.Background(), Instrument{Ticker: "ALV.DE", Currency: "USD"}, from, to)
+	if err != nil {
+		t.Fatalf("History() in another currency: error = %v", err)
+	}
+	if len(quotes) != 2 || quotes[0].Currency != "EUR" {
+		t.Errorf("quotes in another currency = %+v, want 2 marked EUR", quotes)
 	}
 }

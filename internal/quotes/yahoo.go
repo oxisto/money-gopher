@@ -112,7 +112,9 @@ var isin = regexp.MustCompile(`^[A-Z]{2}[A-Z0-9]{9}\d$`)
 // History implements HistoryProvider with the chart API's daily bars. A
 // ticker that is an ISIN (a listing fed by a provider that goes by ISIN)
 // is first resolved to Yahoo's own symbol, preferring the exchange that
-// quotes in the listing's currency.
+// quotes in the listing's currency. The search knows a US stock only on
+// its home exchange, however ING lists it in euros: then the quotes come
+// back in dollars, marked as such, for the caller to convert.
 func (y *Yahoo) History(ctx context.Context, ins Instrument, from, to time.Time) ([]Quote, error) {
 	symbols := []string{ins.Ticker}
 	if isin.MatchString(ins.Ticker) || ins.Ticker == "" {
@@ -122,13 +124,28 @@ func (y *Yahoo) History(ctx context.Context, ins Instrument, from, to time.Time)
 		}
 	}
 
-	var lastErr error
+	var (
+		foreign []Quote
+		lastErr error
+	)
 	for _, symbol := range symbols {
-		quotes, err := y.history(ctx, symbol, ins.Currency, from, to)
-		if err == nil {
+		quotes, err := y.history(ctx, symbol, from, to)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if len(quotes) == 0 || ins.Currency == "" || strings.EqualFold(quotes[0].Currency, ins.Currency) {
+			for i := range quotes {
+				quotes[i].Currency = ""
+			}
 			return quotes, nil
 		}
-		lastErr = err
+		if foreign == nil {
+			foreign = quotes
+		}
+	}
+	if foreign != nil {
+		return foreign, nil
 	}
 	return nil, lastErr
 }
@@ -200,9 +217,9 @@ func suffixRank(symbol, currency string) int {
 	return len(preferred)
 }
 
-// history fetches the daily closes of one symbol and checks that they
-// are quoted in the listing's currency.
-func (y *Yahoo) history(ctx context.Context, symbol, currency string, from, to time.Time) ([]Quote, error) {
+// history fetches the daily closes of one symbol, each marked with the
+// currency the exchange quotes in.
+func (y *Yahoo) history(ctx context.Context, symbol string, from, to time.Time) ([]Quote, error) {
 	u := fmt.Sprintf("%s/v8/finance/chart/%s?%s", y.BaseURL, url.PathEscape(symbol), url.Values{
 		"interval": {"1d"},
 		"period1":  {strconv.FormatInt(from.Unix(), 10)},
@@ -219,9 +236,6 @@ func (y *Yahoo) history(ctx context.Context, symbol, currency string, from, to t
 		return nil, fmt.Errorf("%w: %s", ErrEmptyResult, symbol)
 	}
 	result := ch.Chart.Result[0]
-	if currency != "" && !strings.EqualFold(result.Meta.Currency, currency) {
-		return nil, fmt.Errorf("%s is quoted in %s, the listing in %s", symbol, result.Meta.Currency, currency)
-	}
 	if len(result.Indicators.Quote) == 0 {
 		return nil, fmt.Errorf("%w: %s", ErrEmptyResult, symbol)
 	}
@@ -232,7 +246,11 @@ func (y *Yahoo) history(ctx context.Context, symbol, currency string, from, to t
 		if i >= len(closes) || closes[i] == nil || *closes[i] <= 0 {
 			continue
 		}
-		quotes = append(quotes, Quote{Price: persistence.DecimalFromFloat(*closes[i]), Time: time.Unix(ts, 0).UTC()})
+		quotes = append(quotes, Quote{
+			Price:    persistence.DecimalFromFloat(*closes[i]),
+			Time:     time.Unix(ts, 0).UTC(),
+			Currency: strings.ToUpper(result.Meta.Currency),
+		})
 	}
 	return quotes, nil
 }

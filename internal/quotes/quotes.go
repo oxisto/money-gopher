@@ -37,6 +37,10 @@ type Quote struct {
 	Price persistence.Decimal
 	// Time is when the price was observed, as reported by the provider.
 	Time time.Time
+	// Currency is the ISO 4217 code the price is denominated in when it
+	// is not the instrument's: a history found only on another exchange.
+	// Empty means the instrument's own.
+	Currency string
 }
 
 // Provider fetches quotes from one external source.

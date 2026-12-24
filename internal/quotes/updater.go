@@ -85,6 +85,14 @@ func (u *Updater) Backfill(ctx context.Context, from time.Time) (filled int, err
 		return 0, err
 	}
 
+	// The rates first: a history found only in another currency is
+	// converted with them as it is stored.
+	if u.FX != nil {
+		if _, err := u.FX.Backfill(ctx); err != nil {
+			errs = errors.Join(errs, fmt.Errorf("fx rates: %w", err))
+		}
+	}
+
 	for _, listing := range listings {
 		n, err := u.backfillListing(ctx, listing, from)
 		if err != nil {
@@ -95,17 +103,14 @@ func (u *Updater) Backfill(ctx context.Context, from time.Time) (filled int, err
 			filled++
 		}
 	}
-
-	if u.FX != nil {
-		if _, err := u.FX.Backfill(ctx); err != nil {
-			errs = errors.Join(errs, fmt.Errorf("fx rates: %w", err))
-		}
-	}
 	return filled, errs
 }
 
 // backfillListing fetches and stores the quotes of one listing between
-// `from` and its first stored quote, and returns how many it stored.
+// `from` and its first stored quote, and returns how many it stored. A
+// history quoted in another currency, a US stock that ING lists in
+// euros but Yahoo knows on the NYSE, is converted at the ECB reference
+// rate of each day; a day without a rate is left out.
 func (u *Updater) backfillListing(ctx context.Context, listing *persistence.Listing, from time.Time) (int, error) {
 	to := time.Now()
 	first, err := u.DB.GetFirstQuote(ctx, listing.ID)
@@ -144,8 +149,15 @@ func (u *Updater) backfillListing(ctx context.Context, listing *persistence.List
 			if !quote.Time.Before(to) {
 				continue
 			}
+			price := quote.Price
+			if quote.Currency != "" && quote.Currency != listing.Currency {
+				var err error
+				if price, err = fx.Convert(ctx, q, price, quote.Currency, listing.Currency, quote.Time); err != nil {
+					continue
+				}
+			}
 			if err := q.CreateQuote(ctx, persistence.CreateQuoteParams{
-				ListingID: listing.ID, Time: quote.Time.UTC(), Price: quote.Price,
+				ListingID: listing.ID, Time: quote.Time.UTC(), Price: price,
 			}); err != nil {
 				return err
 			}
