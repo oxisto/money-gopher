@@ -315,18 +315,26 @@
 		</Panel>
 
 		<Panel title="Where the earned money came from">
-			<svg viewBox="0 0 300 {parts.length * 26 + 4}" class="h-auto w-full" role="img" aria-label="What was earned in {year} by source, against {prior}">
-				{#each parts as p, i (p.label)}
-					{@const y = i * 26 + 2}
-					{@const zero = 196}
-					{@const w = (v: number) => (Math.abs(v) / partScale) * 98}
-					<text x="0" y={y + 11} class="fill-fg" font-size="9">{p.label}</text>
-					<rect x={p.now < 0 ? zero - w(p.now) : zero} y={y + 2} width={w(p.now)} height="9" rx="2" class={p.now < 0 ? 'fill-neg' : 'fill-accent'} />
-					<rect x={p.before < 0 ? zero - w(p.before) : zero} y={y + 13} width={w(p.before)} height="4" rx="1.5" class="fill-muted/50" />
-					<text x={p.now < 0 ? zero - w(p.now) - 3 : zero + w(p.now) + 3} y={y + 10} class="fill-fg" font-size="8" text-anchor={p.now < 0 ? 'end' : 'start'}>{compact(p.now)}</text>
+			<div class="num flex flex-col gap-1.5 text-[13px]" role="img" aria-label="What was earned in {year} by source, against {prior}">
+				{#each parts as p (p.label)}
+					{@const w = (v: number) => (Math.abs(v) / partScale) * 50}
+					<div class="grid grid-cols-[9rem_1fr_5.5rem] items-center gap-2">
+						<span class="truncate">{p.label}</span>
+						<div class="relative h-5">
+							<span class="absolute inset-y-0 left-1/2 w-px bg-line"></span>
+							<span
+								class="absolute top-0 h-2.5 rounded-[3px] {p.now < 0 ? 'bg-neg' : 'bg-accent'}"
+								style="width: {w(p.now)}%; {p.now < 0 ? `right: 50%` : `left: 50%`}"
+							></span>
+							<span
+								class="absolute bottom-0 h-1 rounded-[2px] bg-muted/50"
+								style="width: {w(p.before)}%; {p.before < 0 ? `right: 50%` : `left: 50%`}"
+							></span>
+						</div>
+						<span class="text-right whitespace-nowrap {toneOf(p.now)}">{signed(p.now)}</span>
+					</div>
 				{/each}
-				<line x1="196" x2="196" y1="0" y2={parts.length * 26 + 2} class="stroke-line" stroke-width="0.5" />
-			</svg>
+			</div>
 			<p class="mt-1 text-xs text-muted">
 				Wide: {year}. Thin: {prior}. Dividends and interest after withholding, rent after the income tax assumed.
 				{#if other}Not shown: {signed(other)} of refunds and other items.{/if}
