@@ -88,16 +88,28 @@
 		const long = new Intl.DateTimeFormat(undefined, { month: 'long' });
 		return rows.map((r, i) => ({
 			label: label.format(new Date(2000, i, 1)),
+			name: long.format(new Date(2000, i, 1)),
 			title:
 				`${long.format(new Date(2000, i, 1))}: ${formatMoney(money(r.dividends))} dividends, ${formatMoney(money(r.interest))} interest` +
 				(r.rent ? `, ${formatMoney(money(r.rent))} rent` : '') +
 				(r.expected ? `, ${formatMoney(money(r.expected))} expected` : ''),
+			// The pieces, for the tooltip; only those that are there.
+			pieces: [
+				{ label: 'Dividends', amount: r.dividends, color: 'bg-accent' },
+				{ label: 'Interest', amount: r.interest, color: 'bg-accent/45' },
+				{ label: 'Rent', amount: r.rent, color: 'bg-accent/25' },
+				{ label: 'Expected', amount: r.expected, color: 'border border-dashed border-accent/60 bg-accent/15' }
+			].filter((p) => p.amount),
+			total: r.dividends + r.interest + r.rent + r.expected,
 			dividends: (r.dividends / max) * 100,
 			interest: (r.interest / max) * 100,
 			rent: (r.rent / max) * 100,
 			expected: (r.expected / max) * 100
 		}));
 	});
+
+	// The month under the pointer or the keyboard, for the tooltip.
+	let hovered = $state<number | null>(null);
 
 	const payers = $derived.by(() => {
 		const byAsset = new Map<string, { id: string; name: string; amount: number; count: number }>();
@@ -146,9 +158,36 @@
 	<div class="grid gap-5 lg:grid-cols-[3fr_2fr]">
 		<Panel title="Payouts by month">
 			<div class="flex min-h-44 flex-1 items-end gap-1.5 pt-2" role="img" aria-label="Dividends and interest per month">
-				{#each months as m (m.label)}
-					<div class="flex h-full flex-1 flex-col items-center justify-end gap-1" title={m.title}>
-						<div class="flex w-full max-w-8 flex-col justify-end" style="height: {m.dividends + m.interest + m.rent + m.expected}%">
+				{#each months as m, i (m.label)}
+					<div
+						class="relative flex h-full flex-1 flex-col items-center justify-end gap-1 outline-none"
+						role="button"
+						tabindex="0"
+						aria-label={m.title}
+						onmouseenter={() => (hovered = i)}
+						onmouseleave={() => (hovered = null)}
+						onfocus={() => (hovered = i)}
+						onblur={() => (hovered = null)}
+					>
+						{#if hovered === i && m.total}
+							<div
+								class="num pointer-events-none absolute bottom-full z-10 mb-1 w-44 rounded-lg border border-line bg-raised p-2 text-xs shadow-md {i < 3 ? 'left-0' : i > 8 ? 'right-0' : 'left-1/2 -translate-x-1/2'}"
+								role="tooltip"
+							>
+								<div class="mb-1 flex justify-between font-medium">
+									<span>{m.name}</span>
+									<span>{formatMoney(money(m.total))}</span>
+								</div>
+								{#each m.pieces as p (p.label)}
+									<div class="flex items-center gap-1.5 text-muted">
+										<span class="size-2 shrink-0 rounded-[2px] {p.color}"></span>
+										<span class="flex-1">{p.label}</span>
+										<span class="text-fg">{formatMoney(money(p.amount))}</span>
+									</div>
+								{/each}
+							</div>
+						{/if}
+						<div class="flex w-full max-w-8 flex-col justify-end transition-opacity {hovered !== null && hovered !== i ? 'opacity-60' : ''}" style="height: {m.dividends + m.interest + m.rent + m.expected}%">
 							{#if m.expected}
 								<span class="rounded-t-[3px] border border-dashed border-accent/60 bg-accent/15" style="flex: {m.expected} 1 0"></span>
 							{/if}
