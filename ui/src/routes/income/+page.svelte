@@ -42,7 +42,16 @@
 		{ label: 'Dividends', value: formatSignedMoney(g.dividends), sub: plus(expectedDividends), tone: toneOf(g.dividends.amount) },
 		{ label: 'Interest', value: formatSignedMoney(g.interest), sub: plus(expectedInterest), tone: toneOf(g.interest.amount) },
 		...(g.rent.amount || expectedRent
-			? [{ label: 'Rent', value: formatSignedMoney(g.rent), sub: plus(expectedRent) ?? 'before income tax', tone: toneOf(g.rent.amount) }]
+			? [
+					{
+						label: 'Rent',
+						value: formatSignedMoney(g.rent),
+						sub: g.rentTax.amount
+							? `${formatSignedMoney(money(g.rent.amount - g.rentTax.amount))} after ${Math.round((g.rentTax.amount / g.rent.amount) * 100)}% income tax assumed`
+							: (plus(expectedRent) ?? 'before income tax'),
+						tone: toneOf(g.rent.amount)
+					}
+				]
 			: []),
 		{
 			label: 'Sales',
@@ -52,11 +61,14 @@
 		},
 		{
 			label: 'Total',
-			value: formatSignedMoney(g.total),
-			sub: expectedTotal
-				? `realized in ${year} · ${formatSignedMoney(money(g.total.amount + expectedTotal))} with forecast`
-				: `realized in ${year}`,
-			tone: toneOf(g.total.amount)
+			value: formatSignedMoney(money(g.total.amount - g.rentTax.amount)),
+			sub: [
+				g.rentTax.amount ? `after the income tax assumed on rent` : `realized in ${year}`,
+				expectedTotal ? `${formatSignedMoney(money(g.total.amount - g.rentTax.amount + expectedTotal))} with forecast` : ''
+			]
+				.filter(Boolean)
+				.join(' · '),
+			tone: toneOf(g.total.amount - g.rentTax.amount)
 		}
 	]);
 

@@ -10,6 +10,7 @@ const RealizedGains = graphql(`
 			dividends { amount currency }
 			interest { amount currency }
 			rent { amount currency }
+			rentTax { amount currency }
 			tradingGains { amount currency }
 			total { amount currency }
 			entries {

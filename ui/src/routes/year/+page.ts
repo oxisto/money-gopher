@@ -31,6 +31,7 @@ const YearReview = graphql(`
 			dividends { amount currency }
 			interest { amount currency }
 			rent { amount currency }
+			rentTax { amount currency }
 			tradingGains { amount currency }
 			total { amount currency }
 			entries { time type amount { amount currency } asset { kind } }
@@ -39,6 +40,7 @@ const YearReview = graphql(`
 			dividends { amount currency }
 			interest { amount currency }
 			rent { amount currency }
+			rentTax { amount currency }
 			tradingGains { amount currency }
 			total { amount currency }
 			entries { time type amount { amount currency } asset { kind } }

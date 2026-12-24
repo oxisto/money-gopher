@@ -17,8 +17,6 @@
 		goto(`?year=${value}`, { reset: false, replace: true });
 	}
 
-	/** Income tax assumed on rent, which arrives gross and is taxed later. */
-	const RENT_TAX = 0.42;
 
 	const currency = $derived(data.gains.currency);
 	const money = (amount: number) => ({ amount, currency });
@@ -46,7 +44,7 @@
 		dividends: g.dividends.amount,
 		interest: g.interest.amount,
 		rent: g.rent.amount,
-		rentTax: Math.round(g.rent.amount * RENT_TAX),
+		rentTax: g.rentTax.amount,
 		sales: g.tradingGains.amount
 	});
 	const income = $derived(split(data.gains));
@@ -422,7 +420,7 @@
 						</tr>
 						{#if income.rent || priorIncome.rent}
 							<tr class="text-xs text-muted">
-								<td class="py-1">income tax still due on the rent, {Math.round(RENT_TAX * 100)}% assumed</td>
+								<td class="py-1">income tax still due on the rent, {income.rent ? Math.round((income.rentTax / income.rent) * 100) : 0}% assumed</td>
 								<td class={cell}>{plain(income.rentTax)}</td>
 								<td class={cell}>{plain(priorIncome.rentTax)}</td>
 							</tr>

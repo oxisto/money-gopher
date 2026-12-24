@@ -80,7 +80,7 @@ const createSecurity = `-- name: CreateSecurity :one
 INSERT INTO
     securities (id, display_name, underlying_security_id, asset_kind, person_id)
 VALUES
-    (?, ?, ?, ?, ?) RETURNING id, display_name, underlying_security_id, kind, asset_kind, person_id
+    (?, ?, ?, ?, ?) RETURNING id, display_name, underlying_security_id, kind, asset_kind, tax_rate_bp, person_id
 `
 
 type CreateSecurityParams struct {
@@ -106,6 +106,7 @@ func (q *Queries) CreateSecurity(ctx context.Context, arg CreateSecurityParams) 
 		&i.UnderlyingSecurityID,
 		&i.Kind,
 		&i.AssetKind,
+		&i.TaxRateBp,
 		&i.PersonID,
 	)
 	return &i, err
@@ -213,7 +214,7 @@ func (q *Queries) DeleteSecurityIdentifiers(ctx context.Context, securityID stri
 
 const findSecurityByIdentifierVisibleTo = `-- name: FindSecurityByIdentifierVisibleTo :one
 SELECT
-    s.id, s.display_name, s.underlying_security_id, s.kind, s.asset_kind, s.person_id
+    s.id, s.display_name, s.underlying_security_id, s.kind, s.asset_kind, s.tax_rate_bp, s.person_id
 FROM
     securities s
     JOIN security_identifiers si ON si.security_id = s.id
@@ -240,6 +241,7 @@ func (q *Queries) FindSecurityByIdentifierVisibleTo(ctx context.Context, arg Fin
 		&i.UnderlyingSecurityID,
 		&i.Kind,
 		&i.AssetKind,
+		&i.TaxRateBp,
 		&i.PersonID,
 	)
 	return &i, err
@@ -344,7 +346,7 @@ func (q *Queries) GetListingVisibleTo(ctx context.Context, arg GetListingVisible
 
 const getSecurity = `-- name: GetSecurity :one
 SELECT
-    id, display_name, underlying_security_id, kind, asset_kind, person_id
+    id, display_name, underlying_security_id, kind, asset_kind, tax_rate_bp, person_id
 FROM
     securities
 WHERE
@@ -360,6 +362,7 @@ func (q *Queries) GetSecurity(ctx context.Context, id string) (*Security, error)
 		&i.UnderlyingSecurityID,
 		&i.Kind,
 		&i.AssetKind,
+		&i.TaxRateBp,
 		&i.PersonID,
 	)
 	return &i, err
@@ -367,7 +370,7 @@ func (q *Queries) GetSecurity(ctx context.Context, id string) (*Security, error)
 
 const getSecurityVisibleTo = `-- name: GetSecurityVisibleTo :one
 SELECT
-    id, display_name, underlying_security_id, kind, asset_kind, person_id
+    id, display_name, underlying_security_id, kind, asset_kind, tax_rate_bp, person_id
 FROM
     securities
 WHERE
@@ -390,6 +393,7 @@ func (q *Queries) GetSecurityVisibleTo(ctx context.Context, arg GetSecurityVisib
 		&i.UnderlyingSecurityID,
 		&i.Kind,
 		&i.AssetKind,
+		&i.TaxRateBp,
 		&i.PersonID,
 	)
 	return &i, err
@@ -397,7 +401,7 @@ func (q *Queries) GetSecurityVisibleTo(ctx context.Context, arg GetSecurityVisib
 
 const listAssetsForPerson = `-- name: ListAssetsForPerson :many
 SELECT
-    id, display_name, underlying_security_id, kind, asset_kind, person_id
+    id, display_name, underlying_security_id, kind, asset_kind, tax_rate_bp, person_id
 FROM
     securities
 WHERE
@@ -422,6 +426,7 @@ func (q *Queries) ListAssetsForPerson(ctx context.Context, personID sql.NullStri
 			&i.UnderlyingSecurityID,
 			&i.Kind,
 			&i.AssetKind,
+			&i.TaxRateBp,
 			&i.PersonID,
 		); err != nil {
 			return nil, err
@@ -630,7 +635,7 @@ func (q *Queries) ListQuotes(ctx context.Context, arg ListQuotesParams) ([]*Quot
 
 const listSecurities = `-- name: ListSecurities :many
 SELECT
-    id, display_name, underlying_security_id, kind, asset_kind, person_id
+    id, display_name, underlying_security_id, kind, asset_kind, tax_rate_bp, person_id
 FROM
     securities
 WHERE
@@ -655,6 +660,7 @@ func (q *Queries) ListSecurities(ctx context.Context) ([]*Security, error) {
 			&i.UnderlyingSecurityID,
 			&i.Kind,
 			&i.AssetKind,
+			&i.TaxRateBp,
 			&i.PersonID,
 		); err != nil {
 			return nil, err
@@ -703,6 +709,36 @@ func (q *Queries) ListSecurityIdentifiers(ctx context.Context, securityID string
 		return nil, err
 	}
 	return items, nil
+}
+
+const setSecurityTaxRate = `-- name: SetSecurityTaxRate :one
+UPDATE securities
+SET
+    tax_rate_bp = ?
+WHERE
+    id = ?
+    AND (person_id IS NULL OR person_id = ?) RETURNING id, display_name, underlying_security_id, kind, asset_kind, tax_rate_bp, person_id
+`
+
+type SetSecurityTaxRateParams struct {
+	TaxRateBp sql.NullInt64
+	ID        string
+	PersonID  sql.NullString
+}
+
+func (q *Queries) SetSecurityTaxRate(ctx context.Context, arg SetSecurityTaxRateParams) (*Security, error) {
+	row := q.db.QueryRowContext(ctx, setSecurityTaxRate, arg.TaxRateBp, arg.ID, arg.PersonID)
+	var i Security
+	err := row.Scan(
+		&i.ID,
+		&i.DisplayName,
+		&i.UnderlyingSecurityID,
+		&i.Kind,
+		&i.AssetKind,
+		&i.TaxRateBp,
+		&i.PersonID,
+	)
+	return &i, err
 }
 
 const updateListing = `-- name: UpdateListing :one
@@ -755,7 +791,7 @@ SET
     asset_kind = ?
 WHERE
     id = ?
-    AND (person_id IS NULL OR person_id = ?) RETURNING id, display_name, underlying_security_id, kind, asset_kind, person_id
+    AND (person_id IS NULL OR person_id = ?) RETURNING id, display_name, underlying_security_id, kind, asset_kind, tax_rate_bp, person_id
 `
 
 type UpdateSecurityParams struct {
@@ -781,6 +817,7 @@ func (q *Queries) UpdateSecurity(ctx context.Context, arg UpdateSecurityParams) 
 		&i.UnderlyingSecurityID,
 		&i.Kind,
 		&i.AssetKind,
+		&i.TaxRateBp,
 		&i.PersonID,
 	)
 	return &i, err

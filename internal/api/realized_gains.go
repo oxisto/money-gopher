@@ -130,32 +130,34 @@ func (r *RealizedGainsResolver) sum(typ string) (v int64) {
 }
 
 // rent is what the properties paid: the dividends of securities of kind
-// PROPERTY. The kinds are looked up once per security.
-func (r *RealizedGainsResolver) rent(ctx context.Context) (int64, error) {
-	kinds := map[string]string{}
-	var v int64
+// PROPERTY, and the income tax assumed on them from each property's
+// rate. The securities are looked up once each.
+func (r *RealizedGainsResolver) rent(ctx context.Context) (rent, tax int64, err error) {
+	securities := map[string]*persistence.Security{}
 	for _, g := range r.gains {
 		if g.Type != "DIVIDEND" || g.SecurityID == "" {
 			continue
 		}
-		kind, seen := kinds[g.SecurityID]
+		security, seen := securities[g.SecurityID]
 		if !seen {
-			security, err := r.db.GetSecurity(ctx, g.SecurityID)
-			if err != nil {
-				return 0, err
+			if security, err = r.db.GetSecurity(ctx, g.SecurityID); err != nil {
+				return 0, 0, err
 			}
-			kind = security.AssetKind.String
-			kinds[g.SecurityID] = kind
+			securities[g.SecurityID] = security
 		}
-		if kind == "PROPERTY" {
-			v += g.Amount
+		if security.AssetKind.String != "PROPERTY" {
+			continue
+		}
+		rent += g.Amount
+		if security.TaxRateBp.Valid {
+			tax += (g.Amount*security.TaxRateBp.Int64 + 5000) / 10000
 		}
 	}
-	return v, nil
+	return rent, tax, nil
 }
 
 func (r *RealizedGainsResolver) Dividends(ctx context.Context) (Money, error) {
-	rent, err := r.rent(ctx)
+	rent, _, err := r.rent(ctx)
 	if err != nil {
 		return Money{}, err
 	}
@@ -163,11 +165,19 @@ func (r *RealizedGainsResolver) Dividends(ctx context.Context) (Money, error) {
 }
 
 func (r *RealizedGainsResolver) Rent(ctx context.Context) (Money, error) {
-	rent, err := r.rent(ctx)
+	rent, _, err := r.rent(ctx)
 	if err != nil {
 		return Money{}, err
 	}
 	return money(rent, r.currency()), nil
+}
+
+func (r *RealizedGainsResolver) RentTax(ctx context.Context) (Money, error) {
+	_, tax, err := r.rent(ctx)
+	if err != nil {
+		return Money{}, err
+	}
+	return money(tax, r.currency()), nil
 }
 
 func (r *RealizedGainsResolver) Interest() Money {

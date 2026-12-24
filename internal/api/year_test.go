@@ -100,13 +100,16 @@ func TestNetWorthAt_HoldingsAndAllocation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The flat's rent is taxed with the income at the rate assumed on it.
+	exec(t, schema, ctx, `mutation ($id: ID!) { updateAsset(id: $id, input: { taxRate: 0.42 }) { taxRate } }`, map[string]any{"id": flatID})
 	gains := exec(t, schema, ctx, `query {
 		realizedGains(from: "2025-01-01T00:00:00Z", to: "2026-01-01T00:00:00Z") {
-			dividends { amount } rent { amount } total { amount }
+			dividends { amount } rent { amount } rentTax { amount } total { amount }
 		}
 	}`, nil)["realizedGains"].(map[string]any)
-	if gains["dividends"].(map[string]any)["amount"].(float64) != 1000 || gains["rent"].(map[string]any)["amount"].(float64) != 35000 || gains["total"].(map[string]any)["amount"].(float64) != 36000 {
-		t.Errorf("realizedGains = %v, want dividends 1000, rent 35000, total 36000", gains)
+	amount := func(field string) float64 { return gains[field].(map[string]any)["amount"].(float64) }
+	if amount("dividends") != 1000 || amount("rent") != 35000 || amount("rentTax") != 14700 || amount("total") != 36000 {
+		t.Errorf("realizedGains = %v, want dividends 1000, rent 35000, rentTax 14700, total 36000", gains)
 	}
 
 	movers := data["securityReturns"].([]any)

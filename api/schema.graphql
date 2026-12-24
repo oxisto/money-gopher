@@ -334,6 +334,12 @@ type Asset {
   id: ID!
   displayName: String!
   kind: AssetKind
+  """
+  The income tax assumed on what the asset pays, as a fraction: rent
+  arrives before tax, unlike a dividend, and is taxed with the income.
+  Null when nothing is assumed.
+  """
+  taxRate: Float
   "The person this asset belongs to. Null for a listed instrument, shared by everyone."
   owner: Person
   identifiers: [AssetIdentifier!]!
@@ -514,6 +520,8 @@ type RealizedGains {
   interest: Money!
   "What the properties paid: a DIVIDEND on an asset of kind PROPERTY, as it arrives, before income tax."
   rent: Money!
+  "The income tax assumed on the rent, from each property's taxRate; zero where none is set."
+  rentTax: Money!
   "The summed profit/loss of all sales completed in the period."
   tradingGains: Money!
   "dividends + interest + rent + tradingGains."
@@ -1135,6 +1143,8 @@ input UpdateAssetInput {
   listings: [ListingInput!]
   "The security this one derives from; see Asset.underlyingAsset."
   underlyingAssetID: ID
+  "The income tax assumed on what it pays, as a fraction; 0 clears it."
+  taxRate: Float
 }
 
 """
