@@ -153,7 +153,7 @@
 		{
 			label: income.rentTax ? `Earned in ${year}, after tax assumed on rent` : `Earned in ${year}`,
 			value: signed(earnedNet),
-			sub: `${signed(paidOut + income.rent - income.rentTax + income.sales)} paid out and sold · ${signed(valueChange)} value change${ledger.loanInterest ? ` · ${signed(ledger.loanInterest)} loan interest` : ''}`,
+			sub: `${signed(priorEarnedNet)} in ${prior}`,
 			tone: toneOf(earnedNet),
 			href: `/income?year=${year}`
 		}
