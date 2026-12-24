@@ -240,6 +240,7 @@
 					<button type="button" class="text-xs text-muted hover:text-fg" onclick={() => (selected = null)}>Top payers</button>
 				{/if}
 			{/snippet}
+			<div class="min-h-72">
 			{#if monthRows}
 				{#if monthRows.rows.length}
 					<ul class="num flex flex-col text-[13px]">
@@ -277,6 +278,7 @@
 			{:else}
 				<p class="text-sm text-muted">No dividends in {year}.</p>
 			{/if}
+			</div>
 		</Panel>
 	</div>
 
