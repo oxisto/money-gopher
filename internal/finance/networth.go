@@ -78,6 +78,33 @@ func NetWorthAt(txs []*persistence.Transaction, estimated map[string]int64, time
 	return points
 }
 
+// SecurityValue is one security held at a time: how many units, and what
+// they are worth then, in the settlement currency.
+type SecurityValue struct {
+	SecurityID string
+	Units      float64
+	Value      int64
+}
+
+// ValuesAt values every security held at the time, sorted by security ID:
+// the quote at the time, or the last trade's price without one, like the
+// net worth does.
+func ValuesAt(txs []*persistence.Transaction, at time.Time, quote QuoteFunc) []SecurityValue {
+	var out []SecurityValue
+	for _, b := range books(txs, at, false) {
+		units := b.units()
+		if units <= 0 {
+			continue
+		}
+		price, ok := quote(b.securityID, b.currency, at)
+		if !ok {
+			price = b.fallbackPrice()
+		}
+		out = append(out, SecurityValue{SecurityID: b.securityID, Units: units, Value: price.MulFloat(units).MulInt(100).RoundToInt64()})
+	}
+	return out
+}
+
 // isCashOnly reports whether a transaction type moves cash and nothing
 // else: no security changes hands.
 func isCashOnly(typ string) bool {

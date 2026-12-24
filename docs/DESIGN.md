@@ -604,17 +604,23 @@ deferred.
   chart (actual, expected, 25–75 and 10–90 % bands, money put in), the
   assumptions edited in place. Not yet: the tax layer and inflation, the
   agent's plan tool, bucket correlations.
-- **Year in review.** `/year?year=` is the page to hand someone at the
-  table: net worth on 1 January and at the year's end with the change split
-  into money put in and money earned (`Query.netWorthAt(times)`), the
-  realized income with the schedules' still-expected payouts as a forecast,
-  each depot's return for the year (`returnsByYear`), and each account's
-  balance, movements and interest, every block with the prior year beside
-  it. `@media print` in `app.css` hides the shell, forces the light tokens
-  and sets A4, so Safari prints a clean sheet.
-
-**Where M4 landed:**
-
+- **Year in review** (`/year?year=`): a statement for a closed period, on
+  two printed pages. Page one is the summary: three tiles (net worth at the
+  year's end against 1 January, the change split into put in and earned,
+  earned split into paid out and sold, value change and loan interest),
+  the net worth at every month's end (`netWorthAt`), the net worth by kind
+  at the year's end and the year before (`NetWorthPoint.allocation`:
+  securities by asset kind, accounts as CASH and LOAN), the earned money by
+  source as bars against the prior year, and what paid out by month. Page
+  two is the detail: earned line by line (dividends and interest net of
+  withholding, rent before tax with the income tax still due at an assumed
+  42 % as a memo, loan interest, sales, value change, fees and sale taxes,
+  a residual "refunds and other" so that it adds up to the bridge), the
+  bridge from 1 January with the securities that moved the year most
+  (`Query.securityReturns`), the depots' returns, the holdings at the
+  year's end (`NetWorthPoint.holdings`) and the accounts. The Overview
+  stays the "now" view; the Year page has no controls beyond the year and
+  Print.
 - `internal/quotes`: `Provider` interface (`LatestQuote(ctx, Instrument)`,
   where `Instrument` carries ticker/exchange/currency plus ISIN/WKN from the
   identifiers), a `Registry`, and an `Updater` that fetches quotes for all
