@@ -138,6 +138,7 @@ type UpdateAssetInput struct {
 	Identifiers       *[]AssetIdentifierInput
 	Listings          *[]ListingInput
 	UnderlyingAssetID *graphql.ID
+	TaxRate           *float64
 }
 
 // UpdateSecurity resolves Mutation.updateAsset.
@@ -160,6 +161,17 @@ func (r *RootResolver) UpdateAsset(ctx context.Context, args struct {
 			return fmt.Errorf("security %q not found", args.ID)
 		} else if err != nil {
 			return err
+		}
+
+		if args.Input.TaxRate != nil {
+			rate := *args.Input.TaxRate
+			if rate < 0 || rate >= 1 {
+				return fmt.Errorf("the tax rate must be a fraction below 1, got %v", rate)
+			}
+			bp := sql.NullInt64{Int64: int64(rate*10000 + 0.5), Valid: rate > 0}
+			if security, err = q.SetSecurityTaxRate(ctx, persistence.SetSecurityTaxRateParams{TaxRateBp: bp, ID: string(args.ID), PersonID: ownedBy(person)}); err != nil {
+				return err
+			}
 		}
 
 		if args.Input.DisplayName != nil || args.Input.Kind != nil || args.Input.UnderlyingAssetID != nil {
@@ -327,6 +339,15 @@ func (r *AssetResolver) ID() graphql.ID {
 
 func (r *AssetResolver) DisplayName() string {
 	return r.security.DisplayName
+}
+
+// TaxRate resolves Asset.taxRate from the basis points stored.
+func (r *AssetResolver) TaxRate() *float64 {
+	if !r.security.TaxRateBp.Valid {
+		return nil
+	}
+	rate := float64(r.security.TaxRateBp.Int64) / 10000
+	return &rate
 }
 
 func (r *AssetResolver) Kind() *string {

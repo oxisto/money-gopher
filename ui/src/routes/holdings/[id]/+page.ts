@@ -9,6 +9,7 @@ const HoldingDetail = graphql(
 				id
 				displayName
 				kind
+				taxRate
 				owner { id }
 				identifiers { kind value }
 				underlyingAsset { id displayName }

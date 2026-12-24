@@ -260,3 +260,11 @@ ORDER BY
     time
 LIMIT
     1;
+
+-- name: SetSecurityTaxRate :one
+UPDATE securities
+SET
+    tax_rate_bp = ?
+WHERE
+    id = ?
+    AND (person_id IS NULL OR person_id = ?) RETURNING *;

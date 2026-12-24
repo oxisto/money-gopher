@@ -81,6 +81,8 @@ CREATE TABLE securities (
     -- FUND, BOND, PROPERTY, VEHICLE, LOAN, OTHER), null until set. See
     -- migrations/0011_asset_kind.sql.
     asset_kind   TEXT,
+    -- the income tax assumed on what it pays, in basis points
+    tax_rate_bp INTEGER,
     -- The owner of a personal asset (the office room, the car); visible to
     -- that person alone. NULL = shared listed instrument. Migration 0012.
     person_id    TEXT REFERENCES persons(id) ON DELETE CASCADE

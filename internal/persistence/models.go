@@ -125,6 +125,7 @@ type Security struct {
 	UnderlyingSecurityID sql.NullString
 	Kind                 sql.NullString
 	AssetKind            sql.NullString
+	TaxRateBp            sql.NullInt64
 	PersonID             sql.NullString
 }
 

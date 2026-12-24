@@ -206,6 +206,14 @@ type NetWorthPoint {
   time: Time!
   "Market value of all held securities plus all cash balances."
   netWorth: Money!
+  "Every security held at this time, valued then; largest first."
+  holdings: [HeldValue!]!
+  """
+  The net worth by kind at this time: the securities by their asset kind
+  (OTHER for one without), the cash and savings accounts as CASH, the
+  loans as LOAN with a negative value. Largest first.
+  """
+  allocation: [AllocationSlice!]!
   """
   The net value brought in from outside up to this time: deposits minus
   withdrawals, plus securities delivered in minus those delivered out.
@@ -326,6 +334,12 @@ type Asset {
   id: ID!
   displayName: String!
   kind: AssetKind
+  """
+  The income tax assumed on what the asset pays, as a fraction: rent
+  arrives before tax, unlike a dividend, and is taxed with the income.
+  Null when nothing is assumed.
+  """
+  taxRate: Float
   "The person this asset belongs to. Null for a listed instrument, shared by everyone."
   owner: Person
   identifiers: [AssetIdentifier!]!
@@ -472,6 +486,26 @@ type RealizedGain {
   amount: Money!
 }
 
+"HeldValue is one security held at a time and what it was worth then."
+type HeldValue {
+  asset: Asset!
+  units: Float!
+  value: Money!
+}
+
+"AllocationSlice is the part of the net worth of one kind."
+type AllocationSlice {
+  "An AssetKind, or CASH or LOAN for the accounts."
+  kind: String!
+  value: Money!
+}
+
+"SecurityReturns is what one security earned over a period across all portfolios; see Returns."
+type SecurityReturns {
+  asset: Asset!
+  returns: Returns!
+}
+
 """
 RealizedGains is the realized (not unrealized) result over a period: dividends
 and interest received, and the profit/loss of completed sales, across every
@@ -481,11 +515,16 @@ type RealizedGains {
   from: Time!
   to: Time!
   currency: String!
+  "Dividends and coupons, net of withholding; rent is apart."
   dividends: Money!
   interest: Money!
+  "What the properties paid: a DIVIDEND on an asset of kind PROPERTY, as it arrives, before income tax."
+  rent: Money!
+  "The income tax assumed on the rent, from each property's taxRate; zero where none is set."
+  rentTax: Money!
   "The summed profit/loss of all sales completed in the period."
   tradingGains: Money!
-  "dividends + interest + tradingGains."
+  "dividends + interest + rent + tradingGains."
   total: Money!
   "The individual events making up the totals, most recent first."
   entries: [RealizedGain!]!
@@ -883,6 +922,12 @@ type Query {
   in the order given: the year's first and last day for a review.
   """
   netWorthAt(times: [Time!]!): [NetWorthPoint!]!
+  """
+  What each security the active person traded or held earned over the
+  period, across all portfolios: the movers of a year. Securities with
+  nothing in the period are left out.
+  """
+  securityReturns(from: Time!, to: Time!): [SecurityReturns!]!
 }
 
 input PlanAssumptionInput {
@@ -1098,6 +1143,8 @@ input UpdateAssetInput {
   listings: [ListingInput!]
   "The security this one derives from; see Asset.underlyingAsset."
   underlyingAssetID: ID
+  "The income tax assumed on what it pays, as a fraction; 0 clears it."
+  taxRate: Float
 }
 
 """

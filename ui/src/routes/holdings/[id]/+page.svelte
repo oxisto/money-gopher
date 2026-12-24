@@ -51,12 +51,14 @@
 	let editOpen = $state(false);
 	let editName = $state('');
 	let editKind = $state('');
+	let editTaxRate = $state('');
 	let editError = $state<string | null>(null);
 	let savingEdit = $state(false);
 
 	function openEdit() {
 		editName = asset?.displayName ?? '';
 		editKind = asset?.kind ?? '';
+		editTaxRate = asset?.taxRate != null ? String(Math.round(asset.taxRate * 100)) : '';
 		editError = null;
 		editOpen = true;
 	}
@@ -67,7 +69,11 @@
 		savingEdit = true;
 		const result = await mutate(updateAsset, {
 			id: asset.id,
-			input: { displayName: editName.trim(), kind: asKind(editKind) }
+			input: {
+				displayName: editName.trim(),
+				kind: asKind(editKind),
+				taxRate: editKind === 'PROPERTY' ? Number(editTaxRate || 0) / 100 : 0
+			}
 		});
 		savingEdit = false;
 		editError = result.error;
@@ -257,6 +263,13 @@
 					<option {value}>{label}</option>
 				{/each}
 			</SelectField>
+			{#if editKind === 'PROPERTY'}
+				<TextField
+					bind:value={editTaxRate}
+					label="Income tax on the rent, %"
+					placeholder="e.g. 42"
+				/>
+			{/if}
 			<p class="text-xs text-muted">
 				The cost basis is the transfer-in in the history below: open its details and press Edit to
 				change the amount or the date. Valuations are recorded with the button next to this one.

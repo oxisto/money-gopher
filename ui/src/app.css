@@ -83,6 +83,13 @@
 
 /* Paper is light whatever the screen theme says, and carries no chrome. */
 @media print {
+	/* The bars and swatches are the figures on paper; keep their fills. */
+	*,
+	*::before,
+	*::after {
+		print-color-adjust: exact;
+		-webkit-print-color-adjust: exact;
+	}
 	:root,
 	:root[data-theme='dark'],
 	:root:not([data-theme='light']) {
