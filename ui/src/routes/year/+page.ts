@@ -107,20 +107,22 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	// The year's last instant is New Year's Day at midnight; for the
 	// running year the books only go up to now.
 	const end = to > now ? now : to;
+	// A year's window is (a second before 1 January, the end]: a booking
+	// on New Year's Day at midnight belongs to the year, as it does for the
+	// depots' returns, so the net worth points sit a second before.
+	const windowFrom = new Date(from.getTime() - 1000);
+	const priorWindowFrom = new Date(priorFrom.getTime() - 1000);
 	// The net worth at every month's end up to the end, for the line.
-	const monthly: Date[] = [from];
+	const monthly: Date[] = [windowFrom];
 	for (let m = 1; m <= 12; m++) {
 		const monthEnd = new Date(Date.UTC(year, m, 0, 23, 59, 59));
 		if (monthEnd < end) monthly.push(monthEnd);
 	}
 	monthly.push(end);
-	// A year's returns window starts a second before 1 January, like the
-	// depots' returnsByYear.
-	const windowFrom = new Date(from.getTime() - 1000);
 	const data = await query(
 		YearReview,
 		{
-			ends: [priorFrom, from, end],
+			ends: [priorWindowFrom, windowFrom, end],
 			monthly,
 			from,
 			to,

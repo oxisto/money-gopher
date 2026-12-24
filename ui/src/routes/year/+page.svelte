@@ -40,17 +40,6 @@
 	const isRent = (e: Entry) => e.type === 'DIVIDEND' && e.asset?.kind === 'PROPERTY';
 	const sumOf = (entries: Entry[], pred: (e: Entry) => boolean) =>
 		entries.filter(pred).reduce((s, e) => s + e.amount.amount, 0);
-	const split = (g: typeof data.gains | typeof data.prior) => ({
-		dividends: g.dividends.amount,
-		interest: g.interest.amount,
-		rent: g.rent.amount,
-		rentTax: g.rentTax.amount,
-		sales: g.tradingGains.amount
-	});
-	const income = $derived(split(data.gains));
-	const priorIncome = $derived(split(data.prior));
-	const paidOut = $derived(income.dividends + income.interest);
-	const priorPaidOut = $derived(priorIncome.dividends + priorIncome.interest);
 
 	// What the schedules still expect to pay out this year.
 	const expectedTotal = $derived(data.expected.reduce((s, f) => s + f.amount.amount, 0));
@@ -70,12 +59,25 @@
 	function yearOf(r: { from: Date; to: Date }) {
 		return new Date(r.from.getTime() + 1000).getUTCFullYear();
 	}
-	const sumDepots = (key: 'valueChange' | 'costs' | 'total', when: 'now' | 'before') =>
+	const sumDepots = (key: 'realized' | 'valueChange' | 'costs' | 'total', when: 'now' | 'before') =>
 		depots.reduce((s, d) => s + (d[when]?.[key].amount ?? 0), 0);
 	const valueChange = $derived(sumDepots('valueChange', 'now'));
 	const priorValueChange = $derived(sumDepots('valueChange', 'before'));
 	const depotTotal = $derived(sumDepots('total', 'now'));
 	const depotPriorTotal = $derived(sumDepots('total', 'before'));
+	// Sales are the depots' realized figure, before their fees and taxes,
+	// which the costs line takes off; realizedGains' sales are after them.
+	const split = (g: typeof data.gains | typeof data.prior, sales: number) => ({
+		dividends: g.dividends.amount,
+		interest: g.interest.amount,
+		rent: g.rent.amount,
+		rentTax: g.rentTax.amount,
+		sales
+	});
+	const income = $derived(split(data.gains, sumDepots('realized', 'now')));
+	const priorIncome = $derived(split(data.prior, sumDepots('realized', 'before')));
+	const paidOut = $derived(income.dividends + income.interest);
+	const priorPaidOut = $derived(priorIncome.dividends + priorIncome.interest);
 
 	// The accounts' year: balances, interest, fees, and the taxes withheld
 	// on everything that settled there.
