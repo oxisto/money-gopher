@@ -47,9 +47,22 @@ type Provider interface {
 	LatestQuote(ctx context.Context, ins Instrument) (Quote, error)
 }
 
+// HistoryProvider is a Provider that also has the past: one quote per
+// trading day over a period.
+type HistoryProvider interface {
+	Provider
+	// History returns the instrument's quotes within [from, to], oldest
+	// first. A provider that does not know the instrument returns
+	// ErrEmptyResult.
+	History(ctx context.Context, ins Instrument, from, to time.Time) ([]Quote, error)
+}
+
 // Registry holds the available providers by name.
 type Registry struct {
 	providers map[string]Provider
+	// history answers for the past of listings whose own provider has
+	// none: the first HistoryProvider given to NewRegistry.
+	history HistoryProvider
 }
 
 // NewRegistry builds a registry from the given providers.
@@ -57,6 +70,9 @@ func NewRegistry(providers ...Provider) *Registry {
 	r := &Registry{providers: make(map[string]Provider, len(providers))}
 	for _, p := range providers {
 		r.providers[p.Name()] = p
+		if h, ok := p.(HistoryProvider); ok && r.history == nil {
+			r.history = h
+		}
 	}
 	return r
 }
@@ -70,6 +86,15 @@ func DefaultRegistry() *Registry {
 func (r *Registry) Get(name string) (Provider, bool) {
 	p, ok := r.providers[name]
 	return p, ok
+}
+
+// History returns the provider that has the past of a listing: its own,
+// when it keeps one, otherwise the registry's fallback.
+func (r *Registry) History(name string) (HistoryProvider, bool) {
+	if h, ok := r.providers[name].(HistoryProvider); ok {
+		return h, true
+	}
+	return r.history, r.history != nil
 }
 
 // Names returns the names of all registered providers, for display purposes.

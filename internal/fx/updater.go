@@ -36,6 +36,22 @@ func (u *Updater) UpdateAll(ctx context.Context) (int, error) {
 		}
 	}
 
+	return u.store(ctx, needed, history)
+}
+
+// Backfill stores the full history of every needed currency, for the
+// past of a currency whose first rates came from the recent file.
+func (u *Updater) Backfill(ctx context.Context) (int, error) {
+	needed, err := u.neededCurrencies(ctx)
+	if err != nil || len(needed) == 0 {
+		return 0, err
+	}
+	return u.store(ctx, needed, true)
+}
+
+// store fetches the rates, the whole history or the recent file, and
+// keeps those of the needed currencies.
+func (u *Updater) store(ctx context.Context, needed map[string]bool, history bool) (int, error) {
 	rates, err := u.Source.Rates(ctx, history)
 	if err != nil {
 		return 0, err
