@@ -54,8 +54,8 @@
 					<thead>
 						<tr class="text-xs text-muted">
 							<th class="pb-2 text-left font-medium">Date</th>
-							<th class="pb-2 text-left font-medium">Security</th>
-							<th class="pb-2 text-left font-medium">Portfolio</th>
+							<th class="w-[28%] pb-2 text-left font-medium">Security</th>
+							<th class="w-[11%] pb-2 text-left font-medium">Portfolio</th>
 							<th class="pb-2 text-right font-medium">Units</th>
 							<th class="pb-2 text-right font-medium">Proceeds</th>
 							<th class="pb-2 text-right font-medium">Cost basis</th>
