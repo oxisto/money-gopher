@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/oxisto/money-gopher/internal/persistence"
@@ -24,6 +25,11 @@ type Yahoo struct {
 	Client *http.Client
 	// BaseURL of the API, overridable for tests.
 	BaseURL string
+
+	// symbols remembers what an ISIN resolved to, the search being the
+	// same every day.
+	mu      sync.Mutex
+	symbols map[string][]string
 }
 
 // NewYahoo returns the Yahoo provider with production defaults.
@@ -91,7 +97,16 @@ type chartHistory struct {
 	Chart struct {
 		Result []struct {
 			Meta struct {
-				Currency string `json:"currency"`
+				Currency          string `json:"currency"`
+				RegularMarketTime int64  `json:"regularMarketTime"`
+				// The session's hours; a bar carries the start, a close
+				// belongs to the end.
+				CurrentTradingPeriod struct {
+					Regular struct {
+						Start int64 `json:"start"`
+						End   int64 `json:"end"`
+					} `json:"regular"`
+				} `json:"currentTradingPeriod"`
 			} `json:"meta"`
 			Timestamp  []int64 `json:"timestamp"`
 			Indicators struct {
@@ -170,6 +185,30 @@ func (y *Yahoo) resolve(ctx context.Context, ins Instrument) ([]string, error) {
 	if query == "" {
 		query = ins.Ticker
 	}
+	key := query + "/" + ins.Currency
+
+	y.mu.Lock()
+	symbols, seen := y.symbols[key]
+	y.mu.Unlock()
+	if seen {
+		return symbols, nil
+	}
+	symbols, err := y.search(ctx, query, ins.Currency)
+	if err != nil {
+		return nil, err
+	}
+	y.mu.Lock()
+	if y.symbols == nil {
+		y.symbols = map[string][]string{}
+	}
+	y.symbols[key] = symbols
+	y.mu.Unlock()
+	return symbols, nil
+}
+
+// search asks the search API for the symbols of a query, the ones
+// likely quoted in the currency first.
+func (y *Yahoo) search(ctx context.Context, query, currency string) ([]string, error) {
 
 	u := fmt.Sprintf("%s/v1/finance/search?%s", y.BaseURL, url.Values{
 		"q": {query}, "quotesCount": {"10"}, "newsCount": {"0"},
@@ -189,7 +228,7 @@ func (y *Yahoo) resolve(ctx context.Context, ins Instrument) ([]string, error) {
 		return nil, fmt.Errorf("%w: no symbol for %s", ErrEmptyResult, query)
 	}
 	sort.SliceStable(symbols, func(i, j int) bool {
-		return suffixRank(symbols[i], ins.Currency) < suffixRank(symbols[j], ins.Currency)
+		return suffixRank(symbols[i], currency) < suffixRank(symbols[j], currency)
 	})
 	return symbols, nil
 }
@@ -240,15 +279,29 @@ func (y *Yahoo) history(ctx context.Context, symbol string, from, to time.Time) 
 		return nil, fmt.Errorf("%w: %s", ErrEmptyResult, symbol)
 	}
 
+	// A bar is stamped at the session's open; its close is worth what
+	// it says at the session's end, so a completed day is moved there,
+	// after any print of that day from another feed. The last bar,
+	// while its session runs, is the last trade so far and keeps that
+	// trade's time.
+	session := result.Meta.CurrentTradingPeriod.Regular.End - result.Meta.CurrentTradingPeriod.Regular.Start
+	if session <= 0 {
+		session = 0
+	}
+	last := time.Unix(result.Meta.RegularMarketTime, 0).UTC()
 	closes := result.Indicators.Quote[0].Close
 	quotes := make([]Quote, 0, len(result.Timestamp))
 	for i, ts := range result.Timestamp {
 		if i >= len(closes) || closes[i] == nil || *closes[i] <= 0 {
 			continue
 		}
+		at := time.Unix(ts+session, 0).UTC()
+		if i == len(result.Timestamp)-1 && last.After(time.Unix(ts, 0)) && last.Before(at) {
+			at = last
+		}
 		quotes = append(quotes, Quote{
 			Price:    persistence.DecimalFromFloat(*closes[i]),
-			Time:     time.Unix(ts, 0).UTC(),
+			Time:     at,
 			Currency: strings.ToUpper(result.Meta.Currency),
 		})
 	}

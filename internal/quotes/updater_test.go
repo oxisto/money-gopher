@@ -95,6 +95,31 @@ func TestUpdater(t *testing.T) {
 		t.Errorf("stored price = %s, want 123.45", quote.Price.StringPrec(2))
 	}
 
+	// With a history provider in the registry, the daily close wins over
+	// the provider's own print; when it has no history for the
+	// instrument, the print is stored after all.
+	hist := &historian{fake: fake{name: "hist"}}
+	updater.Registry = NewRegistry(provider, hist)
+	provider.ins = nil
+	if updated, err := updater.UpdateAll(ctx); err != nil || updated != 1 {
+		t.Fatalf("UpdateAll() with a history provider = %d, %v; want 1, nil", updated, err)
+	}
+	quote, err = db.GetLatestQuote(ctx, withProvider.ID)
+	if err != nil || quote.Price.StringPrec(2) != "100.00" {
+		t.Errorf("stored price with a history provider = %v, %v; want the close 100.00", quote, err)
+	}
+	if len(provider.ins) != 0 {
+		t.Errorf("the listing's own provider was asked although the history had the close")
+	}
+	hist.err = errors.New("unknown instrument")
+	if updated, err := updater.UpdateAll(ctx); err != nil || updated != 1 {
+		t.Fatalf("UpdateAll() with a failing history = %d, %v; want 1, nil", updated, err)
+	}
+	if len(provider.ins) != 1 {
+		t.Errorf("provider calls after a failing history = %d, want 1 (the print as the fallback)", len(provider.ins))
+	}
+	updater.Registry = NewRegistry(provider)
+
 	// A failing provider is reported but counted as not updated.
 	provider.err = errors.New("boom")
 	updated, err = updater.UpdateAll(ctx)
@@ -173,6 +198,9 @@ type historian struct {
 func (h *historian) History(_ context.Context, ins Instrument, from, to time.Time) ([]Quote, error) {
 	h.ins = append(h.ins, ins)
 	h.from, h.to = from, to
+	if h.err != nil {
+		return nil, h.err
+	}
 	price, _ := persistence.NewDecimal("100")
 	var quotes []Quote
 	for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"time"
 
 	"github.com/oxisto/money-gopher/internal/fx"
@@ -134,38 +135,79 @@ func (u *Updater) backfillListing(ctx context.Context, listing *persistence.List
 		return 0, err
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	// The fetch has a minute; the store afterwards must not inherit a
+	// deadline a slow feed has used up, or the transaction is rolled
+	// back under it.
+	fetchCtx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 
-	quotes, err := provider.History(ctx, ins, from, to)
+	quotes, err := provider.History(fetchCtx, ins, from, to)
 	if err != nil {
 		return 0, err
 	}
 
-	var stored int
-	err = u.DB.Tx(ctx, func(q *persistence.Queries) error {
-		stored = 0 // the transaction may be retried
-		for _, quote := range quotes {
-			if !quote.Time.Before(to) {
+	// A history in another currency is converted before the store, with
+	// the rates loaded once: a lookup per quote inside the transaction
+	// held the database for a minute per listing.
+	rates, err := u.rates(ctx, quotes, listing.Currency)
+	if err != nil {
+		return 0, err
+	}
+	var params []persistence.CreateQuoteParams
+	for _, quote := range quotes {
+		if !quote.Time.Before(to) {
+			continue
+		}
+		price := quote.Price
+		if quote.Currency != "" && quote.Currency != listing.Currency {
+			if price, err = fx.Convert(ctx, rates, price, quote.Currency, listing.Currency, quote.Time); err != nil {
 				continue
 			}
-			price := quote.Price
-			if quote.Currency != "" && quote.Currency != listing.Currency {
-				var err error
-				if price, err = fx.Convert(ctx, q, price, quote.Currency, listing.Currency, quote.Time); err != nil {
-					continue
-				}
-			}
-			if err := q.CreateQuote(ctx, persistence.CreateQuoteParams{
-				ListingID: listing.ID, Time: quote.Time.UTC(), Price: price,
-			}); err != nil {
-				return err
-			}
-			stored++
 		}
-		return nil
-	})
-	return stored, err
+		params = append(params, persistence.CreateQuoteParams{ListingID: listing.ID, Time: quote.Time.UTC(), Price: price})
+	}
+
+	if err := u.DB.CreateQuotes(ctx, params); err != nil {
+		return 0, err
+	}
+	return len(params), nil
+}
+
+// rates loads the ECB rates the quotes' currencies and the listing's
+// need, once each, into a store that answers from memory.
+func (u *Updater) rates(ctx context.Context, quotes []Quote, currency string) (*rateStore, error) {
+	store := &rateStore{rates: map[string][]*persistence.FxRate{}}
+	for _, quote := range quotes {
+		for _, c := range []string{quote.Currency, currency} {
+			if c == "" || c == "EUR" {
+				continue
+			}
+			if _, seen := store.rates[c]; seen {
+				continue
+			}
+			rates, err := u.DB.ListFxRates(ctx, c)
+			if err != nil {
+				return nil, err
+			}
+			store.rates[c] = rates
+		}
+	}
+	return store, nil
+}
+
+// rateStore implements fx.RateStore from rates loaded once per currency,
+// oldest first.
+type rateStore struct {
+	rates map[string][]*persistence.FxRate
+}
+
+func (s *rateStore) GetFxRateBefore(_ context.Context, arg persistence.GetFxRateBeforeParams) (*persistence.FxRate, error) {
+	rates := s.rates[arg.Currency]
+	i := sort.Search(len(rates), func(i int) bool { return rates[i].Time.After(arg.Time) }) - 1
+	if i < 0 {
+		return nil, sql.ErrNoRows
+	}
+	return rates[i], nil
 }
 
 // instrument describes a listing to a provider: its own attributes and
@@ -192,7 +234,12 @@ func (u *Updater) instrument(ctx context.Context, listing *persistence.Listing) 
 	return ins, nil
 }
 
-// updateListing fetches and stores one quote.
+// updateListing fetches and stores one quote: the latest daily bar of
+// the history provider when it knows the instrument, since that is an
+// exchange's own price, and the listing's provider's last print
+// otherwise. ING's header quotes Tradegate's last trade, which for a
+// thinly traded stock can sit well away from the Xetra close; a bond is
+// on no history feed and keeps the header.
 func (u *Updater) updateListing(ctx context.Context, listing *persistence.Listing) error {
 	provider, ok := u.Registry.Get(listing.QuoteProvider.String)
 	if !ok {
@@ -207,9 +254,11 @@ func (u *Updater) updateListing(ctx context.Context, listing *persistence.Listin
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 
-	quote, err := provider.LatestQuote(ctx, ins)
-	if err != nil {
-		return err
+	quote, ok := u.latestClose(ctx, listing, ins)
+	if !ok {
+		if quote, err = provider.LatestQuote(ctx, ins); err != nil {
+			return err
+		}
 	}
 
 	return u.DB.CreateQuote(ctx, persistence.CreateQuoteParams{
@@ -218,6 +267,29 @@ func (u *Updater) updateListing(ctx context.Context, listing *persistence.Listin
 		Time:  quote.Time.UTC(),
 		Price: quote.Price,
 	})
+}
+
+// latestClose is the last daily bar the history provider has for the
+// instrument, in the listing's currency, or false when it has none.
+func (u *Updater) latestClose(ctx context.Context, listing *persistence.Listing, ins Instrument) (Quote, bool) {
+	history, ok := u.Registry.History(listing.QuoteProvider.String)
+	if !ok {
+		return Quote{}, false
+	}
+	now := time.Now()
+	quotes, err := history.History(ctx, ins, now.AddDate(0, 0, -7), now)
+	if err != nil || len(quotes) == 0 {
+		return Quote{}, false
+	}
+	quote := quotes[len(quotes)-1]
+	if quote.Currency != "" && quote.Currency != listing.Currency {
+		price, err := fx.Convert(ctx, u.DB, quote.Price, quote.Currency, listing.Currency, quote.Time)
+		if err != nil {
+			return Quote{}, false
+		}
+		quote.Price, quote.Currency = price, ""
+	}
+	return quote, true
 }
 
 // Run updates all quotes now and then every interval, until the context is

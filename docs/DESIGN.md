@@ -412,7 +412,11 @@ deferred.
   while ING lists it in euros: that history comes back in dollars and is
   converted at each day's ECB rate, so the rates get their full history
   first. Bonds are on no feed with a history and keep the trade-price
-  fallback. The import's "Create
+  fallback. The daily update stores the history provider's latest bar
+  for every listing it knows, an exchange's own price, and the listing's
+  provider's last print only for the rest: ING's header quotes
+  Tradegate's last trade, which for a thinly traded stock sits well away
+  from the Xetra close. The import's "Create
   security" dialog makes a listing (ticker = ISIN, the document's price
   currency, ING quotes), so this works without a trip to the Securities page.
 - **Account kinds and estimates (M10, step 1).** `cash_accounts.kind`
