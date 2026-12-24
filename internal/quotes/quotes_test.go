@@ -101,7 +101,10 @@ func TestYahoo_History(t *testing.T) {
 			if q.Get("interval") != "1d" || q.Get("period1") != "1735689600" || q.Get("period2") != "1767225600" {
 				t.Errorf("query = %v", q)
 			}
-			w.Write([]byte(`{"chart":{"result":[{"meta":{"currency":"EUR"},
+			// Bars at 08:00 UTC, a session of 8.5 hours; the last bar's
+			// session is over, so it is a close too.
+			w.Write([]byte(`{"chart":{"result":[{"meta":{"currency":"EUR","regularMarketTime":1736006400,
+				"currentTradingPeriod":{"regular":{"start":1736236800,"end":1736267400}}},
 				"timestamp":[1735803000,1735889400,1735975800],
 				"indicators":{"quote":[{"close":[290.5,null,292.25]}]}}]}}`))
 		case "/v8/finance/chart/ALIZF":
@@ -124,7 +127,8 @@ func TestYahoo_History(t *testing.T) {
 	if len(quotes) != 2 {
 		t.Fatalf("quotes = %d, want 2 (the null close is skipped)", len(quotes))
 	}
-	if quotes[0].Price.StringPrec(2) != "290.50" || !quotes[0].Time.Equal(time.Unix(1735803000, 0)) {
+	// The close is stamped at the session's end, 8.5 hours after the bar.
+	if quotes[0].Price.StringPrec(2) != "290.50" || !quotes[0].Time.Equal(time.Unix(1735803000+30600, 0)) {
 		t.Errorf("quotes[0] = %s at %v", quotes[0].Price.StringPrec(2), quotes[0].Time)
 	}
 	if quotes[1].Price.StringPrec(2) != "292.25" {

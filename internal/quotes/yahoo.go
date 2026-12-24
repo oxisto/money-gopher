@@ -97,7 +97,16 @@ type chartHistory struct {
 	Chart struct {
 		Result []struct {
 			Meta struct {
-				Currency string `json:"currency"`
+				Currency          string `json:"currency"`
+				RegularMarketTime int64  `json:"regularMarketTime"`
+				// The session's hours; a bar carries the start, a close
+				// belongs to the end.
+				CurrentTradingPeriod struct {
+					Regular struct {
+						Start int64 `json:"start"`
+						End   int64 `json:"end"`
+					} `json:"regular"`
+				} `json:"currentTradingPeriod"`
 			} `json:"meta"`
 			Timestamp  []int64 `json:"timestamp"`
 			Indicators struct {
@@ -270,15 +279,29 @@ func (y *Yahoo) history(ctx context.Context, symbol string, from, to time.Time) 
 		return nil, fmt.Errorf("%w: %s", ErrEmptyResult, symbol)
 	}
 
+	// A bar is stamped at the session's open; its close is worth what
+	// it says at the session's end, so a completed day is moved there,
+	// after any print of that day from another feed. The last bar,
+	// while its session runs, is the last trade so far and keeps that
+	// trade's time.
+	session := result.Meta.CurrentTradingPeriod.Regular.End - result.Meta.CurrentTradingPeriod.Regular.Start
+	if session <= 0 {
+		session = 0
+	}
+	last := time.Unix(result.Meta.RegularMarketTime, 0).UTC()
 	closes := result.Indicators.Quote[0].Close
 	quotes := make([]Quote, 0, len(result.Timestamp))
 	for i, ts := range result.Timestamp {
 		if i >= len(closes) || closes[i] == nil || *closes[i] <= 0 {
 			continue
 		}
+		at := time.Unix(ts+session, 0).UTC()
+		if i == len(result.Timestamp)-1 && last.After(time.Unix(ts, 0)) && last.Before(at) {
+			at = last
+		}
 		quotes = append(quotes, Quote{
 			Price:    persistence.DecimalFromFloat(*closes[i]),
-			Time:     time.Unix(ts, 0).UTC(),
+			Time:     at,
 			Currency: strings.ToUpper(result.Meta.Currency),
 		})
 	}
