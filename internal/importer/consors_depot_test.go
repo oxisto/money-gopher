@@ -187,8 +187,8 @@ func TestConsors_ParseStatement(t *testing.T) {
 	}
 	// The payout and the trade settlement are left to their own
 	// documents; the tax refund and the two transfers remain.
-	if len(txs) != 3 {
-		t.Fatalf("len = %d, want 3: %+v", len(txs), txs)
+	if len(txs) != 4 {
+		t.Fatalf("len = %d, want 4: %+v", len(txs), txs)
 	}
 	want := []struct {
 		typ  string
@@ -198,6 +198,7 @@ func TestConsors_ParseStatement(t *testing.T) {
 	}{
 		{"TAX_REFUND", "2025-10-05", 1, "KAPST1 GUTS. Nachtr. Verlustverrechnung · vom 03.10.2025 Nr. 00003 1234567890/10001/2025 KAPITALERTRAGSTEUER"},
 		{"WITHDRAW_CASH", "2025-10-26", -1000000, "EURO-UEBERW. Allianz Lebensversicherungs-AG · ParkDepot AL-1234567890 Zuzahlung"},
+		{"ACCOUNT_FEES", "2025-09-30", -366, "ABSCHLUSS"},
 		{"WITHDRAW_CASH", "2025-10-26", -400000, "EURO-UEBERW. Max Mustermann · Uebertrag"},
 	}
 	for i, w := range want {
@@ -228,14 +229,11 @@ func TestConsors_ParseNotice(t *testing.T) {
 	if _, err := (Consors{}).Parse(closing); !errors.Is(err, ErrSkipped) {
 		t.Errorf("Parse(Kontoabschluss without items) error = %v, want ErrSkipped", err)
 	}
-	// Overdraft interest charged at the quarter's close.
-	charged := "Consorsbank • 90318 Nürnberg\n  IBAN  DE00123456789012345678\n ** ABSCHLUSS FÜR KONTO 0123 456 780 VOM 30.06.2024 BIS 30.09.2024/EUR **\n ZINSEN\n  15,50000 % UEBERZIEHUNGSZINSEN  02.07.24-17.09.24  3,66 S\n SUMME DER ABSCHLUSSPOSTEN  3,66 S\n RECHNUNGSABSCHLUSSSALDO  PER 30.09.2024  2.353,35 H\n WIR HABEN DEN ABSCHLUSSBETRAG AUF KONTO 0123456780 BELASTET.\n"
-	txs, err := (Consors{}).Parse(charged)
-	if err != nil || len(txs) != 1 {
-		t.Fatalf("Parse(Kontoabschluss with items) = %v, %v; want one row", txs, err)
-	}
-	if tx := txs[0]; tx.Type != "ACCOUNT_FEES" || tx.CashDelta != -366 || tx.Time.Format("2006-01-02") != "2024-09-30" || tx.SettlementIBAN != "DE00123456789012345678" || tx.Note != "Kontoabschluss · ueberziehungszinsen" {
-		t.Errorf("charged interest = %+v", tx)
+	// A closing with items is skipped as well: its booking is the
+	// "ABSCHLUSS" row of the Kontoauszug.
+	charged := "Consorsbank • 90318 Nürnberg\n ** ABSCHLUSS FÜR KONTO 0123 456 780 VOM 30.06.2024 BIS 30.09.2024/EUR **\n ZINSEN\n  15,50000 % UEBERZIEHUNGSZINSEN  02.07.24-17.09.24  3,66 S\n SUMME DER ABSCHLUSSPOSTEN  3,66 S\n"
+	if _, err := (Consors{}).Parse(charged); !errors.Is(err, ErrSkipped) {
+		t.Errorf("Parse(Kontoabschluss with items) error = %v, want ErrSkipped", err)
 	}
 
 	rates := "Consorsbank • 90318 Nürnberg\nZinsinformation\n Aktuelle Zinssätze (Stand: 01.10.2025)\n Habenzins  0,00000 %\n"

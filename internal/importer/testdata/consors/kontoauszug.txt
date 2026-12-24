@@ -42,6 +42,8 @@ EURO-UEBERW.                                              26.10. 8420           
   <GENODEFF701>  DE00000000000000000000
   ParkDepot AL-1234567890 Zuzahlung
   135183E9-1109-613C-62D1-C8A5942F48A4
+ABSCHLUSS                                                 30.09. 8800   30.09.                                         3,66-
+*** Kontostand zum 30.09. ***                                                                                                                     14.297,35+
 EURO-UEBERW.                                              26.10. 8420                27.10.                    4.000,00-
   Max Mustermann
   <INGDDEFFXXX>  DE00000000000000000001

@@ -52,12 +52,8 @@ var (
 	consorsStatementRow  = regexp.MustCompile(`^\s*(\S.*?)\s{2,}(\d{2}\.\d{2}\.)\s+\d{4}\s+(\d{2}\.\d{2}\.)\s+(\d[\d.]*,\d{2})([+-])\s*$`)
 	consorsStatementDate = regexp.MustCompile(`(?m)^\s*Datum\s+(\d{2}\.\d{2}\.\d{2})\s+Bankleitzahl`)
 	consorsStatementIBAN = regexp.MustCompile(`(?m)^\s*IBAN\s+([A-Z]{2}\d{20})\s*$`)
-	// The closing items of a quarter: "SUMME DER ABSCHLUSSPOSTEN  3,66 S",
-	// S for a debit (overdraft interest), H for a credit.
-	consorsClosingSum  = regexp.MustCompile(`SUMME DER ABSCHLUSSPOSTEN\s+(\d[\d.]*,\d{2})\s*([SH])`)
-	consorsClosingDate = regexp.MustCompile(`RECHNUNGSABSCHLUSSSALDO\s+PER\s+(\d{2}\.\d{2}\.\d{4})`)
-	// An item of the closing: "15,50000 % UEBERZIEHUNGSZINSEN  02.07.24-17.09.24  3,66 S".
-	consorsClosingItem = regexp.MustCompile(`(?m)^\s*(?:[\d,]+\s*%\s+)?([A-ZÄÖÜ]+(?:\s[A-ZÄÖÜ]+)*)\s+\d{2}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}\s+\d[\d.]*,\d{2}\s*[SH]\s*$`)
+	// The fingerprint of a Kontoabschluss: "SUMME DER ABSCHLUSSPOSTEN  3,66 S".
+	consorsClosingSum = regexp.MustCompile(`SUMME DER ABSCHLUSSPOSTEN\s+\d[\d.]*,\d{2}`)
 	// The bank's reference lines under a row: a UUID, a BIC with the
 	// counterparty's IBAN, a posting reference.
 	consorsNoise = regexp.MustCompile(`^(?:[0-9A-F]{8}-[0-9A-F]{4}-|<[A-Z0-9]+>\s|\d{10}/\d+)`)
@@ -383,10 +379,13 @@ func consorsParseStatement(text string) ([]StagedTransaction, error) {
 		switch {
 		case strings.HasPrefix(head, "KAPST"), strings.HasPrefix(head, "SOLZ"), strings.HasPrefix(head, "KIST"):
 			txType = "TAX_REFUND"
-		case strings.Contains(head, "ZINS"):
-			txType = "INTEREST"
-		case strings.Contains(head, "GEBUEHR"), strings.Contains(head, "ENTGELT"):
+		case strings.HasPrefix(head, "ABSCHLUSS") && amount < 0, strings.Contains(head, "GEBUEHR"), strings.Contains(head, "ENTGELT"):
+			// A quarter's closing charges overdraft interest; the books
+			// take interest on a cash account only as income, so it is a
+			// cost of the account.
 			txType = "ACCOUNT_FEES"
+		case strings.HasPrefix(head, "ABSCHLUSS"), strings.Contains(head, "ZINS"):
+			txType = "INTEREST"
 		}
 
 		sender, purpose := "", ""
@@ -432,56 +431,12 @@ func consorsRowDate(s string, statement time.Time) (time.Time, error) {
 }
 
 // consorsParseNotice handles the quarterly Kontoabschluss and
-// Zinsinformation. A closing whose items sum to zero moves no money and
-// is skipped, like the rate notice; one with items is the quarter's
-// interest: credited (H) it is INTEREST, charged (S) for an overdraft it
-// is a cost of the account, ACCOUNT_FEES, since the books take interest
-// on a cash account only as income.
+// Zinsinformation. Neither moves money of its own: a closing's interest
+// is booked on the Kontoauszug as an "ABSCHLUSS" row, which the
+// statement parser keeps, so the closing itself is skipped.
 func consorsParseNotice(text string) ([]StagedTransaction, error) {
-	m := consorsClosingSum.FindStringSubmatch(text)
-	if m == nil {
-		return nil, fmt.Errorf("zinsinformation: %w", ErrSkipped)
+	if consorsClosingSum.MatchString(text) {
+		return nil, fmt.Errorf("kontoabschluss, booked on the Kontoauszug: %w", ErrSkipped)
 	}
-	sum, err := ingMinor(m[1])
-	if err != nil {
-		return nil, fmt.Errorf("closing sum: %w", err)
-	}
-	if sum == 0 {
-		return nil, fmt.Errorf("kontoabschluss without closing items: %w", ErrSkipped)
-	}
-	txType := "INTEREST"
-	if m[2] == "S" {
-		sum = -sum
-		txType = "ACCOUNT_FEES"
-	}
-
-	d := consorsClosingDate.FindStringSubmatch(text)
-	if d == nil {
-		return nil, fmt.Errorf("could not find the closing date")
-	}
-	t, err := ingDate(d[1])
-	if err != nil {
-		return nil, err
-	}
-	iban := ""
-	if im := consorsStatementIBAN.FindStringSubmatch(text); im != nil {
-		iban = im[1]
-	}
-
-	var items []string
-	for _, item := range consorsClosingItem.FindAllStringSubmatch(text, -1) {
-		items = append(items, strings.ToLower(item[1]))
-	}
-	note := "Kontoabschluss"
-	if len(items) > 0 {
-		note += " · " + strings.Join(items, ", ")
-	}
-	return []StagedTransaction{{
-		Type:           txType,
-		Time:           t,
-		CashDelta:      sum,
-		Currency:       "EUR",
-		SettlementIBAN: iban,
-		Note:           note,
-	}}, nil
+	return nil, fmt.Errorf("zinsinformation: %w", ErrSkipped)
 }
