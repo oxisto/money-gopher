@@ -170,7 +170,7 @@
 
 	<div class="grid gap-5 lg:grid-cols-[3fr_2fr]">
 		<Panel title="Payouts by month">
-			<div class="flex min-h-44 flex-1 items-end gap-1.5 pt-2" role="img" aria-label="Dividends and interest per month">
+			<div class="flex h-56 items-end gap-1.5 pt-2" role="img" aria-label="Dividends and interest per month">
 				{#each months as m, i (m.label)}
 					<div
 						class="relative flex h-full flex-1 flex-col items-center justify-end gap-1 outline-none"
@@ -207,6 +207,7 @@
 		</Panel>
 
 		<Panel title={monthRows ? `${monthRows.name}` : 'Top dividend payers'}>
+			<div class="h-64 overflow-y-auto">
 			{#if monthRows}
 				{#if monthRows.rows.length}
 					<ul class="num flex flex-col text-[13px]">
@@ -244,6 +245,7 @@
 			{:else}
 				<p class="text-sm text-muted">No dividends in {year}.</p>
 			{/if}
+			</div>
 		</Panel>
 	</div>
 
