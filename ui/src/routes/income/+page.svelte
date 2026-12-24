@@ -108,12 +108,14 @@
 		}));
 	});
 
-	// The month under the pointer or the keyboard: the side panel lists
-	// its payouts, and the top payers again when there is none.
+	// The month under the pointer or the keyboard gets a card with its
+	// sums; a click pins a month, and the side panel lists its payouts
+	// until it is clicked again, with the top payers in between.
 	let hovered = $state<number | null>(null);
+	let selected = $state<number | null>(null);
 	const monthRows = $derived.by(() => {
-		if (hovered === null) return null;
-		const m = hovered;
+		if (selected === null) return null;
+		const m = selected;
 		const paid = entries
 			.filter((e) => e.time.getMonth() === m && e.type !== 'SELL')
 			.map((e) => ({ key: e.id, name: e.asset?.displayName ?? (e.cashAccount?.displayName ?? 'Interest'), amount: e.amount.amount, expected: false, time: e.time }));
@@ -181,8 +183,34 @@
 						onmouseleave={() => (hovered = null)}
 						onfocus={() => (hovered = i)}
 						onblur={() => (hovered = null)}
+						onclick={() => (selected = selected === i ? null : i)}
+						onkeydown={(e) => {
+							if (e.key === 'Enter' || e.key === ' ') {
+								e.preventDefault();
+								selected = selected === i ? null : i;
+							}
+						}}
 					>
-						<div class="flex w-full max-w-8 flex-col justify-end transition-opacity {hovered !== null && hovered !== i ? 'opacity-60' : ''}" style="height: {m.dividends + m.interest + m.rent + m.expected}%">
+						{#if hovered === i && m.total}
+							<div
+								class="num pointer-events-none absolute bottom-full z-10 mb-1 w-44 rounded-lg border border-line bg-raised p-2 text-xs shadow-md {i < 3 ? 'left-0' : i > 8 ? 'right-0' : 'left-1/2 -translate-x-1/2'}"
+								role="tooltip"
+							>
+								<div class="mb-1 flex justify-between font-medium">
+									<span>{m.name}</span>
+									<span>{formatMoney(money(m.total))}</span>
+								</div>
+								{#each m.pieces as p (p.label)}
+									<div class="flex items-center gap-1.5 text-muted">
+										<span class="size-2 shrink-0 rounded-[2px] {p.color}"></span>
+										<span class="flex-1">{p.label}</span>
+										<span class="text-fg">{formatMoney(money(p.amount))}</span>
+									</div>
+								{/each}
+								<p class="mt-1 text-[10px] text-muted">{selected === i ? 'Click to unpin' : 'Click for the list'}</p>
+							</div>
+						{/if}
+						<div class="flex w-full max-w-8 flex-col justify-end transition-opacity {(hovered ?? selected) !== null && hovered !== i && selected !== i ? 'opacity-60' : ''}" style="height: {m.dividends + m.interest + m.rent + m.expected}%">
 							{#if m.expected}
 								<span class="rounded-t-[3px] border border-dashed border-accent/60 bg-accent/15" style="flex: {m.expected} 1 0"></span>
 							{/if}
@@ -190,7 +218,7 @@
 							<span class="bg-accent/45 {m.expected || m.rent ? '' : 'rounded-t-[3px]'}" style="flex: {m.interest} 1 0"></span>
 							<span class="bg-accent {m.interest || m.rent || m.expected ? '' : 'rounded-t-[3px]'}" style="flex: {m.dividends} 1 0"></span>
 						</div>
-						<span class="text-[10px] text-muted">{m.label}</span>
+						<span class="text-[10px] {selected === i ? 'font-semibold text-fg' : 'text-muted'}">{m.label}</span>
 					</div>
 				{/each}
 			</div>
@@ -207,6 +235,11 @@
 		</Panel>
 
 		<Panel title={monthRows ? `${monthRows.name}` : 'Top dividend payers'}>
+			{#snippet aside()}
+				{#if monthRows}
+					<button type="button" class="text-xs text-muted hover:text-fg" onclick={() => (selected = null)}>Top payers</button>
+				{/if}
+			{/snippet}
 			<div class="h-80 overflow-y-auto">
 			{#if monthRows}
 				{#if monthRows.rows.length}
