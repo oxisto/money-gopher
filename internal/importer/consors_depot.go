@@ -51,7 +51,12 @@ var (
 	consorsStatementRow  = regexp.MustCompile(`^\s*(\S.*?)\s{2,}(\d{2}\.\d{2}\.)\s+\d{4}\s+(\d{2}\.\d{2}\.)\s+(\d[\d.]*,\d{2})([+-])\s*$`)
 	consorsStatementDate = regexp.MustCompile(`(?m)^\s*Datum\s+(\d{2}\.\d{2}\.\d{2})\s+Bankleitzahl`)
 	consorsStatementIBAN = regexp.MustCompile(`(?m)^\s*IBAN\s+([A-Z]{2}\d{20})\s*$`)
-	consorsClosingSum    = regexp.MustCompile(`SUMME DER ABSCHLUSSPOSTEN\s+(-?\d[\d.]*,\d{2})`)
+	// The closing items of a quarter: "SUMME DER ABSCHLUSSPOSTEN  3,66 S",
+	// S for a debit (overdraft interest), H for a credit.
+	consorsClosingSum  = regexp.MustCompile(`SUMME DER ABSCHLUSSPOSTEN\s+(\d[\d.]*,\d{2})\s*([SH])`)
+	consorsClosingDate = regexp.MustCompile(`RECHNUNGSABSCHLUSSSALDO\s+PER\s+(\d{2}\.\d{2}\.\d{4})`)
+	// An item of the closing: "15,50000 % UEBERZIEHUNGSZINSEN  02.07.24-17.09.24  3,66 S".
+	consorsClosingItem = regexp.MustCompile(`(?m)^\s*(?:[\d,]+\s*%\s+)?([A-ZÄÖÜ]+(?:\s[A-ZÄÖÜ]+)*)\s+\d{2}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}\s+\d[\d.]*,\d{2}\s*[SH]\s*$`)
 	// The bank's reference lines under a row: a UUID, a BIC with the
 	// counterparty's IBAN, a posting reference.
 	consorsNoise = regexp.MustCompile(`^(?:[0-9A-F]{8}-[0-9A-F]{4}-|<[A-Z0-9]+>\s|\d{10}/\d+)`)
@@ -417,20 +422,53 @@ func consorsRowDate(s string, statement time.Time) (time.Time, error) {
 	return time.Date(year, time.Month(month), day, 0, 0, 0, 0, time.UTC), nil
 }
 
-// consorsParseNotice handles the documents that move no money: a
-// Kontoabschluss whose closing items sum to zero, and the quarterly
-// Zinsinformation. A closing with interest or fees is not understood
-// yet and fails, so that it is not silently lost.
+// consorsParseNotice handles the quarterly Kontoabschluss and
+// Zinsinformation. A closing whose items sum to zero moves no money and
+// is skipped, like the rate notice; one with items is the quarter's
+// interest, charged (S) for an overdraft or credited (H).
 func consorsParseNotice(text string) ([]StagedTransaction, error) {
-	if m := consorsClosingSum.FindStringSubmatch(text); m != nil {
-		sum, err := ingMinor(m[1])
-		if err != nil {
-			return nil, fmt.Errorf("closing sum: %w", err)
-		}
-		if sum != 0 {
-			return nil, fmt.Errorf("a Kontoabschluss with closing items is not supported")
-		}
+	m := consorsClosingSum.FindStringSubmatch(text)
+	if m == nil {
+		return nil, fmt.Errorf("zinsinformation: %w", ErrSkipped)
+	}
+	sum, err := ingMinor(m[1])
+	if err != nil {
+		return nil, fmt.Errorf("closing sum: %w", err)
+	}
+	if sum == 0 {
 		return nil, fmt.Errorf("kontoabschluss without closing items: %w", ErrSkipped)
 	}
-	return nil, fmt.Errorf("zinsinformation: %w", ErrSkipped)
+	if m[2] == "S" {
+		sum = -sum
+	}
+
+	d := consorsClosingDate.FindStringSubmatch(text)
+	if d == nil {
+		return nil, fmt.Errorf("could not find the closing date")
+	}
+	t, err := ingDate(d[1])
+	if err != nil {
+		return nil, err
+	}
+	iban := ""
+	if im := consorsStatementIBAN.FindStringSubmatch(text); im != nil {
+		iban = im[1]
+	}
+
+	var items []string
+	for _, item := range consorsClosingItem.FindAllStringSubmatch(text, -1) {
+		items = append(items, strings.ToLower(item[1]))
+	}
+	note := "Kontoabschluss"
+	if len(items) > 0 {
+		note += " · " + strings.Join(items, ", ")
+	}
+	return []StagedTransaction{{
+		Type:           "INTEREST",
+		Time:           t,
+		CashDelta:      sum,
+		Currency:       "EUR",
+		SettlementIBAN: iban,
+		Note:           note,
+	}}, nil
 }
