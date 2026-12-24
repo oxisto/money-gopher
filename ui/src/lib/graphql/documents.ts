@@ -84,6 +84,7 @@ export const LayoutQuery = graphql(`
 		portfolios {
 			id
 			displayName
+			cashAccount { id }
 			snapshot { totalMarketValue { amount currency } }
 		}
 		cashAccounts {
