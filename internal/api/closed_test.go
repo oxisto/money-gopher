@@ -67,6 +67,23 @@ func TestClosedPositions(t *testing.T) {
 	if c["asset"].(map[string]any)["displayName"] != "Sold AG" || c["closedAt"].(string)[:10] != "2025-09-01" {
 		t.Errorf("closed = %v", c)
 	}
+	// The sale's detail on the realized gains: units, proceeds after its
+	// fee, cost basis, fees and taxes; a payout carries none of it.
+	entries := exec(t, schema, ctx, `query {
+		realizedGains(from: "2025-01-01T00:00:00Z", to: "2026-01-01T00:00:00Z") {
+			entries { type units proceeds { amount } costBasis { amount } fees { amount } taxes { amount } amount { amount } }
+		}
+	}`, nil)["realizedGains"].(map[string]any)["entries"].([]any)
+	for _, e := range entries {
+		entry := e.(map[string]any)
+		if entry["type"] == "SELL" {
+			if entry["units"].(float64) != 10 || entry["proceeds"].(map[string]any)["amount"].(float64) != 119900 || entry["costBasis"].(map[string]any)["amount"].(float64) != 100000 || entry["fees"].(map[string]any)["amount"].(float64) != 100 || entry["amount"].(map[string]any)["amount"].(float64) != 19900 {
+				t.Errorf("sale entry = %v", entry)
+			}
+		} else if entry["units"] != nil || entry["proceeds"] != nil {
+			t.Errorf("payout entry carries sale detail: %v", entry)
+		}
+	}
 	if amount("realized") != 20000 || amount("income") != 500 || amount("costs") != 100 || amount("total") != 20400 {
 		t.Errorf("returns = realized %v income %v costs %v total %v, want 20000, 500, 100, 20400", amount("realized"), amount("income"), amount("costs"), amount("total"))
 	}

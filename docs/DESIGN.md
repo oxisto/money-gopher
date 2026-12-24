@@ -372,7 +372,9 @@ deferred.
   `ui/src/app.css`, a sidebar shell, and rebuilt pages — Overview,
   Holdings (+ a page per holding with trades on the price chart),
   Activity (one feed across accounts; also on cash account and portfolio
-  pages), Import inbox, Income (`/gains` redirects), Securities, People.
+  pages), Import inbox, Income (`/gains` redirects), Sales (every
+  completed sale of a year with units, proceeds, FIFO cost basis, fees and
+  taxes, from `RealizedGain`'s sale detail), Securities, People.
   Shared pieces: `ui/StatStrip`, `Panel`, `Segmented`, `Dialog`, `Icon`,
   `describeTransaction`/`labelOf`, `formatSignedMoney`/`toneOf`.
   Closed positions are a collapsed "No longer held" panel under the

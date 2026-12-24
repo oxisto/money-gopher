@@ -504,7 +504,18 @@ type RealizedGain {
   portfolio: Portfolio
   "The cash account the underlying transaction settles against."
   cashAccount: CashAccount
+  "What the event earned: a payout as received, a sale's proceeds after its fees and taxes minus the cost basis."
   amount: Money!
+  "The units a sale let go; null for a payout."
+  units: Float
+  "What a sale brought in after its fees and taxes; null for a payout."
+  proceeds: Money
+  "The FIFO cost basis of the units sold; null for a payout."
+  costBasis: Money
+  "The fees a sale cost; null for a payout."
+  fees: Money
+  "The taxes a sale cost; null for a payout."
+  taxes: Money
 }
 
 "HeldValue is one security held at a time and what it was worth then."
