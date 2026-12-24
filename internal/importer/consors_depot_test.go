@@ -39,7 +39,7 @@ func TestConsors_ParseTrade(t *testing.T) {
 	if buy.Type != "BUY" || !buy.Time.Equal(time.Date(2024, 3, 15, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("type/time = %s %v", buy.Type, buy.Time)
 	}
-	if buy.Units != 0.5 || buy.Price.StringPrec(2) != "56.00" || buy.Fees != 42 || buy.Taxes != 0 || buy.CashDelta != -2842 {
+	if buy.Units != 0.5 || buy.Price.StringPrec(2) != "56.00" || buy.Fees != 42+195 || buy.Taxes != 0 || buy.CashDelta != -3037 {
 		t.Errorf("buy = %+v", buy)
 	}
 	if buy.ISIN != "US1912161007" || buy.SecurityHint != "COCA-COLA CO. DL-,25" || buy.SecurityKind != "STOCK" {

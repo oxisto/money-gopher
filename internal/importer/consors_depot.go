@@ -35,7 +35,7 @@ var (
 	consorsFx          = regexp.MustCompile(`Devisenkurs\s+(\d[\d.]*,\d+)\s+EUR / ([A-Z]{3})`)
 	consorsKurswertEUR = regexp.MustCompile(`(?m)^\s*Kurswert in EUR\s+(\d[\d.]*,\d{2})\s+EUR\s*$`)
 	consorsSubtotal    = regexp.MustCompile(`(?m)^\s*Zwischensumme\s+(\d[\d.]*,\d{2})\s+EUR\s*$`)
-	consorsFee         = regexp.MustCompile(`(?m)^\s*(?:abzgl\.\s+)?(?:Provision|Handelsplatzkosten|Grundgebühr|Börsenplatzgebühr|Transaktionsentgelt|Fremde Spesen|Courtage|Maklercourtage)\s+(\d[\d.]*,\d{2})\s+EUR\s*$`)
+	consorsFee         = regexp.MustCompile(`(?m)^\s*(?:abzgl\.\s+)?(?:Provision|Handelsplatzkosten|Grundgebühr|Börsenplatzgebühr|Transaktionsentgelt|Eig\. Spesen|Fremde Spesen|Courtage|Maklercourtage)\s+(\d[\d.]*,\d{2})\s+EUR\s*$`)
 	// A tax line: "abzgl. Kapitalertragsteuer  24,51 % von  10,00 EUR  2,45 EUR";
 	// a sale spells it "Kapitalertragssteuer" and drops the "von".
 	consorsTax    = regexp.MustCompile(`(?m)^\s*(?:abzgl\.\s+)?(?:Kapitalertrags?steuer|Solidaritätszuschlag|Kirchensteuer)\s+.*?(\d[\d.]*,\d{2})\s+EUR\s*$`)
