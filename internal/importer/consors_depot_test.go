@@ -66,6 +66,47 @@ func TestConsors_ParseTrade(t *testing.T) {
 	}
 }
 
+// TestConsors_ParseForeignTrade covers a bond bought by face value in
+// dollars, with accrued interest and the bank's own euro figures, and a
+// takeover's cash settlement: a sale without a time of day, priced in
+// dollars, taxed at the source.
+func TestConsors_ParseForeignTrade(t *testing.T) {
+	txs, err := (Consors{}).Parse(consorsFixture(t, "kauf_anleihe_usd.txt"))
+	if err != nil {
+		t.Fatalf("Parse(kauf_anleihe_usd) error = %v", err)
+	}
+	bond := txs[0]
+	if bond.Type != "BUY" || !bond.Time.Equal(time.Date(2023, 1, 9, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("type/time = %s %v", bond.Type, bond.Time)
+	}
+	// 10,000 face value at 98 % = 100 lots at 98; priced in USD at 1.12.
+	if bond.Units != 100 || bond.Price.StringPrec(2) != "98.00" || bond.PriceCurrency != "USD" || bond.FxRate.StringPrec(4) != "1.1200" {
+		t.Errorf("bond = units %g price %s %s fx %s", bond.Units, bond.Price.StringPrec(2), bond.PriceCurrency, bond.FxRate.StringPrec(4))
+	}
+	// Accrued interest in euros (8,782.50 − 8,750.00) plus the four fee lines.
+	if bond.Fees != 3250+250+1200+2000+495 || bond.Taxes != 0 || bond.CashDelta != -882195 || bond.Currency != "EUR" {
+		t.Errorf("bond = fees %d taxes %d cash %d %s", bond.Fees, bond.Taxes, bond.CashDelta, bond.Currency)
+	}
+	if bond.SecurityKind != "BOND" || bond.ISIN != "US172967JT97" || bond.SecurityHint != "4,4 % CITIGROUP INC. 2025 10.JD" {
+		t.Errorf("security = %q %q %q", bond.SecurityKind, bond.ISIN, bond.SecurityHint)
+	}
+
+	txs, err = (Consors{}).Parse(consorsFixture(t, "verkauf_kapitalmassnahme.txt"))
+	if err != nil {
+		t.Fatalf("Parse(verkauf_kapitalmassnahme) error = %v", err)
+	}
+	cash := txs[0]
+	if cash.Type != "SELL" || !cash.Time.Equal(time.Date(2026, 10, 8, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("type/time = %s %v", cash.Type, cash.Time)
+	}
+	if cash.Units != 10 || cash.Price.StringPrec(2) != "30.00" || cash.PriceCurrency != "USD" || cash.FxRate.StringPrec(2) != "1.20" {
+		t.Errorf("sale = units %g price %s %s fx %s", cash.Units, cash.Price.StringPrec(2), cash.PriceCurrency, cash.FxRate.StringPrec(2))
+	}
+	if cash.Fees != 0 || cash.Taxes != 2451+135+196 || cash.CashDelta != 22218 {
+		t.Errorf("sale = fees %d taxes %d cash %d", cash.Fees, cash.Taxes, cash.CashDelta)
+	}
+}
+
 // TestConsors_IBAN checks the derived IBAN against the standard's own
 // test: the rearranged number is 1 modulo 97.
 func TestConsors_IBAN(t *testing.T) {

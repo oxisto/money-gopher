@@ -285,7 +285,11 @@ Deleted from v1: all buf/proto/Connect artifacts (`buf*.yaml`, `mgo.proto`, `gen
   Taxes; the export carries no own IBAN, so rows are tagged
   "Tagesgeld <account number>" and the review matches the number against
   `cash_accounts.reference`. The same parser reads the depot's documents: an
-  Orderabrechnung (Sparplan fractions included), the Dividenden-, Zins-
+  Orderabrechnung (Sparplan fractions, a Zeichnung, a takeover's cash
+  settlement; a bond by face value at a price in percent, units = face
+  value / 100 as on ING; a foreign security priced in its currency at the
+  bank's Devisenkurs, accrued interest = Zwischensumme − Kurswert in
+  euros), the Dividenden-, Zins-
   and Ertragsgutschrift (net in euros, German taxes; the foreign
   withholding is left out as on ING), and the Verrechnungskonto's monthly
   Kontoauszug, whose settlement rows ("EFFEKTEN", "ZINS/DIVID.") are left

@@ -1,0 +1,44 @@
+Consorsbank • 90318 Nürnberg
+                                                                        Depotnummer:            0123 456 789
+                                                                        1234567890/00
+                                                                        Vermerk der Bank:       1000
+                                                                        2
+
+  Max Mustermann
+  Musterstraße 1                                                        Datum:                  09.01.2023
+  12345 Musterstadt                                                     Seite:                  1 von 1
+
+                                                                        Ordernummer             123456791.001
+                                                                        Orderdatum              09.01.2023
+
+ORDERABRECHNUNG
+
+KAUF                  AM 09.01.2023 UM 11:13:17                STUTTGART                          NR. 123456791.001
+
+Bezeichnung                                                                               WKN               ISIN
+4,4 % CITIGROUP INC. 2025  10.JD                                                          A1VKER            US172967JT97
+
+Einheit                                    Umsatz                                    Fälligkeit
+USD                                        10.000,00000                              Letzte Fälligkeit  10.06.2025
+
+Preis pro Anteil 98,000000 %
+
+Kurswert                                                                                                  9.800,00 USD
+Kurswert in EUR                                                                                           8.750,00 EUR
+Stückzins                                  30 Tage                                                           36,40 USD
+Devisenkurs                                1,120000 EUR / USD
+Zwischensumme                                                                                             8.782,50 EUR
+Börsenplatzgebühr                                                                                             2,50 EUR
+Transaktionsentgelt                                                                                          12,00 EUR
+Provision                                                                                                    20,00 EUR
+Grundgebühr                                                                                                   4,95 EUR
+
+zulasten Konto-Nr. 0123456780                                                                             8.821,95 EUR
+Valuta 11.01.2023
+
+Bestand zugunsten Wertpapierrechnung USA/Kanada
+CBL 62126
+
+Beratungsfreies Geschäft
+
+Consorsbank ist eine eingetragene Marke der BNP Paribas S.A. Niederlassung Deutschland (AG nach franz. Recht).

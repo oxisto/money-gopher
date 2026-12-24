@@ -1,11 +1,14 @@
 package importer
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/oxisto/money-gopher/internal/persistence"
 )
 
 // Consorsbank's depot documents: an Orderabrechnung per trade, a
@@ -17,15 +20,25 @@ import (
 const consorsBLZ = "76030080"
 
 var (
-	// The order line: "KAUF  AM 15.03.2024 UM 09:31:59  SPARPLAN  NR. …".
-	consorsOrder = regexp.MustCompile(`(?m)^\s*(KAUF|VERKAUF)\s+AM\s+(\d{2}\.\d{2}\.\d{4})\s+UM\s+[\d:]+\s+(.+?)\s+NR\.`)
+	// The order line: "KAUF  AM 15.03.2024 UM 09:31:59  SPARPLAN  NR. …"; a
+	// subscription is a "KAUF ZEICHNUNG", a takeover's cash settlement a
+	// "VERKAUF KAPITALMAßN." without a time of day.
+	consorsOrder = regexp.MustCompile(`(?m)^\s*(KAUF|VERKAUF)(?:\s+[A-ZÄÖÜß.]+)?\s+AM\s+(\d{2}\.\d{2}\.\d{4})(?:\s+UM\s+[\d:]+)?\s+(.+?)\s+NR\.`)
 	// The security line under "Bezeichnung  WKN  ISIN": name, WKN, ISIN.
 	consorsSecurity = regexp.MustCompile(`(?m)^\s*(\S.*?)\s{2,}(\S+)\s{2,}([A-Z]{2}[A-Z0-9]{9}\d)\s*$`)
 	consorsUnits    = regexp.MustCompile(`(?m)^\s*ST\s+(\d[\d.]*,\d+)\s*$`)
-	consorsPrice    = regexp.MustCompile(`Preis pro Anteil\s+(\d[\d.]*,\d+)\s+([A-Z]{3})`)
-	consorsFee      = regexp.MustCompile(`(?m)^\s*(?:abzgl\.\s+)?(?:Provision|Handelsplatzkosten|Grundgebühr|Fremde Spesen|Courtage|Maklercourtage)\s+(\d[\d.]*,\d{2})\s+EUR\s*$`)
-	// A tax line: "abzgl. Kapitalertragsteuer  24,51 % von  10,00 EUR  2,45 EUR".
-	consorsTax    = regexp.MustCompile(`(?m)^\s*(?:abzgl\.\s+)?(?:Kapitalertragsteuer|Solidaritätszuschlag|Kirchensteuer)\s+.*?(\d[\d.]*,\d{2})\s+EUR\s*$`)
+	// A bond's units are a face value in its currency: "USD  10.000,00000  Letzte Fälligkeit  10.06.2025".
+	consorsNominal = regexp.MustCompile(`(?m)^\s*([A-Z]{3})\s+(\d[\d.]*,\d+)\s+Letzte Fälligkeit`)
+	// The price per unit in a currency, or in percent of the face value for a bond.
+	consorsPrice = regexp.MustCompile(`Preis pro Anteil\s+(\d[\d.]*,\d+)\s+(%|[A-Z]{3})`)
+	// "Devisenkurs  1,121300 EUR / USD": one euro in the foreign currency.
+	consorsFx          = regexp.MustCompile(`Devisenkurs\s+(\d[\d.]*,\d+)\s+EUR / ([A-Z]{3})`)
+	consorsKurswertEUR = regexp.MustCompile(`(?m)^\s*Kurswert in EUR\s+(\d[\d.]*,\d{2})\s+EUR\s*$`)
+	consorsSubtotal    = regexp.MustCompile(`(?m)^\s*Zwischensumme\s+(\d[\d.]*,\d{2})\s+EUR\s*$`)
+	consorsFee         = regexp.MustCompile(`(?m)^\s*(?:abzgl\.\s+)?(?:Provision|Handelsplatzkosten|Grundgebühr|Börsenplatzgebühr|Transaktionsentgelt|Fremde Spesen|Courtage|Maklercourtage)\s+(\d[\d.]*,\d{2})\s+EUR\s*$`)
+	// A tax line: "abzgl. Kapitalertragsteuer  24,51 % von  10,00 EUR  2,45 EUR";
+	// a sale spells it "Kapitalertragssteuer" and drops the "von".
+	consorsTax    = regexp.MustCompile(`(?m)^\s*(?:abzgl\.\s+)?(?:Kapitalertrags?steuer|Solidaritätszuschlag|Kirchensteuer)\s+.*?(\d[\d.]*,\d{2})\s+EUR\s*$`)
 	consorsSettle = regexp.MustCompile(`(?m)^\s*(zulasten|zugunsten)\s+Konto-Nr\.\s+(\d+)\s+(\d[\d.]*,\d{2})\s+EUR\s*$`)
 
 	consorsHolding = regexp.MustCompile(`(?m)^\s*(\d[\d.]*(?:,\d+)?)\s+Stück\s*$`)
@@ -86,7 +99,13 @@ func consorsSecurityName(s string) string {
 }
 
 // consorsParseTrade reads an Orderabrechnung: a purchase, often a
-// Sparplan instalment of a fraction of a share, or a sale.
+// Sparplan instalment of a fraction of a share, or a sale. A bond is
+// bought by face value at a price in percent, like on ING: the units
+// become face value / 100 and the price the percentage, so that units
+// times price is the Kurswert. A foreign security is priced in its own
+// currency with the bank's rate; the euro figures printed are trusted
+// over recomputing them, and a bond's accrued interest is the difference
+// between the Zwischensumme and the Kurswert in euros, in Fees.
 func consorsParseTrade(text string) (StagedTransaction, error) {
 	m := consorsOrder.FindStringSubmatch(text)
 	if m == nil {
@@ -106,13 +125,26 @@ func consorsParseTrade(text string) (StagedTransaction, error) {
 		return StagedTransaction{}, fmt.Errorf("could not find the security line")
 	}
 
-	u := consorsUnits.FindStringSubmatch(text)
-	if u == nil {
-		return StagedTransaction{}, fmt.Errorf("could not find the units in Stück")
-	}
-	units, err := ingFloat(u[1])
-	if err != nil {
-		return StagedTransaction{}, fmt.Errorf("units: %w", err)
+	var (
+		units       float64
+		isBond      bool
+		priceCurr   = "EUR"
+		nominalCurr string
+		fxRate      persistence.Decimal
+	)
+	if u := consorsUnits.FindStringSubmatch(text); u != nil {
+		if units, err = ingFloat(u[1]); err != nil {
+			return StagedTransaction{}, fmt.Errorf("units: %w", err)
+		}
+	} else if n := consorsNominal.FindStringSubmatch(text); n != nil {
+		if units, err = ingFloat(n[2]); err != nil {
+			return StagedTransaction{}, fmt.Errorf("units: %w", err)
+		}
+		units /= 100
+		isBond = true
+		nominalCurr = n[1]
+	} else {
+		return StagedTransaction{}, fmt.Errorf("could not find the units")
 	}
 
 	p := consorsPrice.FindStringSubmatch(text)
@@ -123,8 +155,22 @@ func consorsParseTrade(text string) (StagedTransaction, error) {
 	if err != nil {
 		return StagedTransaction{}, fmt.Errorf("price: %w", err)
 	}
-	if p[2] != "EUR" {
-		return StagedTransaction{}, fmt.Errorf("a trade in %s is not supported", p[2])
+	switch {
+	case p[2] == "%" && isBond:
+		priceCurr = nominalCurr
+	case p[2] == "%":
+		return StagedTransaction{}, fmt.Errorf("a price in percent without a face value")
+	default:
+		priceCurr = p[2]
+	}
+	if priceCurr != "EUR" {
+		fx := consorsFx.FindStringSubmatch(text)
+		if fx == nil || fx[2] != priceCurr {
+			return StagedTransaction{}, fmt.Errorf("could not find the Devisenkurs for %s", priceCurr)
+		}
+		if fxRate, err = ingDecimal(fx[1]); err != nil {
+			return StagedTransaction{}, fmt.Errorf("fx rate: %w", err)
+		}
 	}
 
 	var fees int64
@@ -134,6 +180,21 @@ func consorsParseTrade(text string) (StagedTransaction, error) {
 			return StagedTransaction{}, fmt.Errorf("fees: %w", err)
 		}
 		fees += v
+	}
+	// Accrued interest, converted by the bank: what the Zwischensumme
+	// holds beyond the Kurswert in euros. Paid on a purchase, received
+	// on a sale.
+	if k, z := consorsKurswertEUR.FindStringSubmatch(text), consorsSubtotal.FindStringSubmatch(text); k != nil && z != nil {
+		kurswert, kerr := ingMinor(k[1])
+		subtotal, zerr := ingMinor(z[1])
+		if kerr != nil || zerr != nil {
+			return StagedTransaction{}, fmt.Errorf("accrued interest: %w", errors.Join(kerr, zerr))
+		}
+		if accrued := subtotal - kurswert; txType == "SELL" {
+			fees -= accrued
+		} else {
+			fees += accrued
+		}
 	}
 	taxes, err := consorsTaxSum(text)
 	if err != nil {
@@ -152,7 +213,7 @@ func consorsParseTrade(text string) (StagedTransaction, error) {
 		total = -total
 	}
 
-	return StagedTransaction{
+	tx := StagedTransaction{
 		Type:           txType,
 		Time:           t,
 		Units:          units,
@@ -163,10 +224,15 @@ func consorsParseTrade(text string) (StagedTransaction, error) {
 		Currency:       "EUR",
 		SecurityHint:   consorsSecurityName(sec[1]),
 		ISIN:           sec[3],
-		SecurityKind:   ingSecurityKind(sec[1], false),
+		SecurityKind:   ingSecurityKind(sec[1], isBond),
 		SettlementIBAN: consorsIBAN(s[2]),
 		AccountHint:    "Verrechnungskonto " + s[2],
-	}, nil
+	}
+	if priceCurr != "EUR" {
+		tx.PriceCurrency = priceCurr
+		tx.FxRate = fxRate
+	}
+	return tx, nil
 }
 
 // consorsParsePayout reads a Dividenden-, Zins- or Ertragsgutschrift. A
