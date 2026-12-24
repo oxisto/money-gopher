@@ -44,7 +44,7 @@
 			id="sidebar"
 			class="{menuOpen
 				? 'fixed inset-x-0 top-14 bottom-0 z-30 overflow-y-auto bg-canvas'
-				: 'hidden'} md:sticky md:top-0 md:block md:h-screen md:w-62 md:shrink-0 md:overflow-y-auto print:hidden"
+				: 'hidden'} md:sticky md:top-0 md:block md:h-screen md:w-72 md:shrink-0 md:overflow-y-auto print:hidden"
 		>
 			<Sidebar data={data.shell} onnavigate={() => (menuOpen = false)} />
 		</aside>

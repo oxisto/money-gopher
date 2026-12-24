@@ -1,0 +1,61 @@
+Consorsbank • 90318 Nürnberg
+                                                                        Depotnummer:            0123 456 789
+                                                                        1234567890/00
+                                                                        Vermerk der Bank:       1000
+                                                                        2
+
+  Max Mustermann
+  Musterstraße 1                                                        Datum:                  17.05.2024
+  12345 Musterstadt                                                     Seite:                  1 von 2
+
+                                                                        Ordernummer             123456790.001
+                                                                        Orderdatum              17.05.2024
+
+ORDERABRECHNUNG
+
+VERKAUF               AM 17.05.2024 UM 18:11:51                TRADEGATE EXCHANGE                 NR. 123456790.001
+
+Bezeichnung                                                                               WKN               ISIN
+SIEMENS AG NA O.N.                                                                        723610            DE0007236101
+
+Einheit                                    Umsatz
+ST                                         20,00000
+
+Preis pro Anteil 170,000000 EUR                                FRANCO COURTAGE
+
+Kurswert                                                                                                  3.400,00 EUR
+abzgl. Handelsplatzkosten                                                                                     0,95 EUR
+abzgl. Provision                                                                                              8,50 EUR
+abzgl. Grundgebühr                                                                                            3,95 EUR
+
+zugunsten Konto-Nr. 0123456780                                                                            3.386,60 EUR
+Valuta 21.05.2024
+
+Bestand zulasten Girosammelverwahrung
+CBF 2126
+
+JAHRESSTEUERBESCHEINIGUNG FOLGT
+
+Limitkurs 170,000000 EUR
+
+Beratungsfreies Geschäft
+
+Consorsbank ist eine eingetragene Marke der BNP Paribas S.A. Niederlassung Deutschland (AG nach franz. Recht).
+
+                                                                        Depotnummer:            0123 456 789
+                                                                        Datum:                  17.05.2024
+                                                                        Seite:                  2 von 2
+
+Informationen bei Gewinn Aktien / Wertpapiere ungleich Aktien
+
+Veräusserungsgewinn nach Differenzmethode                                                                   500,00 EUR
+mit Verrechnungstopf „Aktien“ verrechnet                                                                  - 500,00 EUR
+Bemessungsgrundlage für Kapitalertragsteuer                                                                   0,00 EUR
+
+Stand Ihrer Töpfe und Freibeträge nach dem Geschäft
+
+Sparerpauschbetrag nach dem Geschäft                                                                        800,00 EUR
+Verrechnungstopf Aktien nach dem Geschäft                                                                   900,00 EUR
+
+Der Verkaufserlös unterliegt nicht dem Kapitalertragssteuerabzug.
+Es wurde keine Kirchensteuer einbehalten.

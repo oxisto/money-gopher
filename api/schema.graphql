@@ -924,6 +924,45 @@ input UpdatePlanInput {
   assumptions: [PlanAssumptionInput!]
 }
 
+input PlanAssumptionInput {
+  bucket: PlanBucket!
+  "The share of every contribution, 0–1; the declared shares are scaled to sum to one."
+  weight: Float
+  "The compound annual growth rate, −1 to 1; the bucket's default when omitted."
+  annualReturn: Float
+  "The annual volatility, 0 or more; the bucket's default when omitted."
+  volatility: Float
+}
+
+input CreatePlanInput {
+  displayName: String!
+  "Any time in the first month; the current month when omitted."
+  start: Time
+  "1 to 600; 240 when omitted."
+  horizonMonths: Int
+  "In minor units; the net worth at start when omitted."
+  startingAmount: Int
+  "Per month, in minor units; from the schedules when omitted."
+  contribution: Int
+  "0 to 0.1; 0 when omitted."
+  annualCost: Float
+  assumptions: [PlanAssumptionInput!]
+}
+
+input UpdatePlanInput {
+  displayName: String
+  start: Time
+  horizonMonths: Int
+  startingAmount: Int
+  "Back to the net worth at start."
+  clearStartingAmount: Boolean
+  contribution: Int
+  "Back to the schedules."
+  clearContribution: Boolean
+  annualCost: Float
+  assumptions: [PlanAssumptionInput!]
+}
+
 input CreatePortfolioInput {
   displayName: String!
   "The ID of the cash account that settles all trades and dividends."
@@ -1197,6 +1236,15 @@ type Mutation {
   securities, or for every listing with a provider when none are given.
   """
   triggerQuoteUpdate(assetIDs: [ID!]): QuoteUpdateResult!
+
+  """
+  Fetches the quote history of every listing with a provider back to the
+  given time, up to its first stored quote: for the first snapshot of a
+  past year and for sold-out positions. Listings that already reach back
+  that far are left as they are. The exchange rates get their full history
+  along. updatedListings counts the listings that received quotes.
+  """
+  backfillQuotes(from: Time!): QuoteUpdateResult!
 
   """
   Stores a price by hand: a valuation of an asset without a quote feed, or

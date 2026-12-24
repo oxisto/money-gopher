@@ -273,8 +273,31 @@ Deleted from v1: all buf/proto/Connect artifacts (`buf*.yaml`, `mgo.proto`, `gen
   detection via `Matches()` fingerprint methods; registry in `DefaultParsers()`.
 - ING-DiBa parser (`ing.go`): handles Kauf/Verkauf (BUY/SELL), Dividende/Ertrag
   (DIVIDEND), Zinsen (INTEREST), Rückzahlung (bond maturity → SELL),
-  Wertpapier Eingang (spin-off → DELIVERY_INBOUND). Vorabpauschale and Storno
-  return `ErrSkipped` → document state `SKIPPED` (not FAILED).
+  Wertpapier Eingang (spin-off → DELIVERY_INBOUND). Vorabpauschale and an order Storno
+  return `ErrSkipped` (a payout Storno is a negative payout dated by the correction) → document state `SKIPPED` (not FAILED).
+- Allianz ParkDepot parser (`allianz.go`): the browser print of the contract
+  page ("Meine Vertragsdetails"); Einzahlung/Zuzahlung/Auszahlung rows and
+  quarterly interest blocks (net amount, rate, gross; taxes = gross − net
+  because the tax lines repeat across a page break); the provisional
+  "vrsl. Zinsbetrag" is skipped; rows tagged "ParkDepot <contract number>".
+- Consorsbank Umsatzübersicht CSV parser (`consors.go`): one cash account's
+  export; "Abschluss" is interest with the same-day "Steuer" folded into its
+  Taxes; the export carries no own IBAN, so rows are tagged
+  "Tagesgeld <account number>" and the review matches the number against
+  `cash_accounts.reference`. The same parser reads the depot's documents: an
+  Orderabrechnung (Sparplan fractions, a Zeichnung, a takeover's cash
+  settlement; a bond by face value at a price in percent, units = face
+  value / 100 as on ING; a foreign security priced in its currency at the
+  bank's Devisenkurs, accrued interest = Zwischensumme − Kurswert in
+  euros), the Dividenden-, Zins-
+  and Ertragsgutschrift (net in euros, German taxes; the foreign
+  withholding is left out as on ING), and the Verrechnungskonto's monthly
+  Kontoauszug, whose settlement rows ("EFFEKTEN", "ZINS/DIVID.") are left
+  to those documents while transfers and the "Nachtr. Verlustverrechnung"
+  tax adjustments are kept; a row's year is the statement's, or the one
+  before across New Year. Trades name the account by number only, so the
+  IBAN is derived from Consorsbank's one Bankleitzahl and the number is
+  the review hint. Kontoabschluss and Zinsinformation are skipped.
 - `SKIPPED` added to `DocumentState` enum and `documents.state` CHECK constraint.
 - `transaction_date` column on `documents`: extracted from first staged transaction
   during processing; used to sort the import list chronologically (`NULLS LAST`
@@ -379,7 +402,21 @@ deferred.
   price is the fallback only before any trade carried a price. The
   scheduled quote refresh skips securities that are sold out or redeemed
   (`ListListingsWithProvider`); an explicit `triggerQuoteUpdate` with IDs
-  still fetches them. The import's "Create
+  still fetches them. `backfillQuotes(from)` fills the history of every
+  provided listing, sold-out ones included, from `from` up to its first
+  stored quote, so past snapshots value positions at market: a provider
+  that keeps a history (`quotes.HistoryProvider`, Yahoo's daily closes,
+  an ISIN ticker resolved to Yahoo's symbol in the listing's currency)
+  answers for its own listings and for those whose provider has none,
+  such as ING. Yahoo's search knows a US stock only on its home exchange
+  while ING lists it in euros: that history comes back in dollars and is
+  converted at each day's ECB rate, so the rates get their full history
+  first. Bonds are on no feed with a history and keep the trade-price
+  fallback. The daily update stores the history provider's latest bar
+  for every listing it knows, an exchange's own price, and the listing's
+  provider's last print only for the rest: ING's header quotes
+  Tradegate's last trade, which for a thinly traded stock sits well away
+  from the Xetra close. The import's "Create
   security" dialog makes a listing (ticker = ISIN, the document's price
   currency, ING quotes), so this works without a trip to the Securities page.
 - **Account kinds and estimates (M10, step 1).** `cash_accounts.kind`
