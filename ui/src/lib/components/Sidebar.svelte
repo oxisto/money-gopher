@@ -96,21 +96,19 @@
 	</svg>
 {/snippet}
 
-{#snippet cashAccount(a: NonNullable<typeof data>['cashAccounts'][number], nested: boolean)}
-	{@const href = `/cash-accounts/${a.id}`}
+{#snippet portfolio(p: NonNullable<typeof data>['portfolios'][number], nested: boolean)}
+	{@const href = `/portfolios/${p.id}`}
 	<a
 		{href}
 		onclick={onnavigate}
 		aria-current={isActive(href) ? 'page' : undefined}
-		title={a.displayName}
+		title={p.displayName}
 		class="flex items-center gap-2.5 rounded-md py-1.5 pr-2 text-[13px] {nested ? 'pl-6' : 'pl-2'}
 			{isActive(href) ? 'bg-hover' : 'hover:bg-hover'}"
 	>
-		<span class="size-1.5 rounded-full {a.kind === 'LOAN' ? 'bg-neg' : 'bg-gold'}"></span>
-		<span class="flex-1 truncate">{a.displayName}</span>
-		<span class="num text-xs text-muted" title={a.estimated ? 'estimated' : undefined}>
-			{a.estimated ? '≈ ' : ''}{formatMoneyCompact(a.balance)}
-		</span>
+		<span class="size-1.5 rounded-full bg-accent"></span>
+		<span class="flex-1 truncate">{p.displayName}</span>
+		<span class="num text-xs text-muted">{formatMoneyCompact(p.snapshot.totalMarketValue)}</span>
 	</a>
 {/snippet}
 
@@ -194,26 +192,28 @@
 		{@const settled = new Set(data.portfolios.map((p) => p.cashAccount?.id))}
 		<div class="flex flex-col gap-px">
 			<div class="px-2 pb-1 text-[11px] font-medium text-muted">Accounts</div>
-			{#each data.portfolios as p (p.id)}
-				{@const href = `/portfolios/${p.id}`}
+			{#each data.cashAccounts as a (a.id)}
+				{@const href = `/cash-accounts/${a.id}`}
 				<a
 					{href}
 					onclick={onnavigate}
 					aria-current={isActive(href) ? 'page' : undefined}
-					title={p.displayName}
+					title={a.displayName}
 					class="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px]
 						{isActive(href) ? 'bg-hover' : 'hover:bg-hover'}"
 				>
-					<span class="size-1.5 rounded-full bg-accent"></span>
-					<span class="flex-1 truncate">{p.displayName}</span>
-					<span class="num text-xs text-muted">{formatMoneyCompact(p.snapshot.totalMarketValue)}</span>
+					<span class="size-1.5 rounded-full {a.kind === 'LOAN' ? 'bg-neg' : 'bg-gold'}"></span>
+					<span class="flex-1 truncate">{a.displayName}</span>
+					<span class="num text-xs text-muted" title={a.estimated ? 'estimated' : undefined}>
+						{a.estimated ? '≈ ' : ''}{formatMoneyCompact(a.balance)}
+					</span>
 				</a>
-				{#each data.cashAccounts.filter((a) => a.id === p.cashAccount?.id) as a (a.id)}
-					{@render cashAccount(a, true)}
+				{#each data.portfolios.filter((p) => p.cashAccount?.id === a.id) as p (p.id)}
+					{@render portfolio(p, true)}
 				{/each}
 			{/each}
-			{#each data.cashAccounts.filter((a) => !settled.has(a.id)) as a (a.id)}
-				{@render cashAccount(a, false)}
+			{#each data.portfolios.filter((p) => !p.cashAccount || !settled.has(p.cashAccount.id) || !data.cashAccounts.some((a) => a.id === p.cashAccount?.id)) as p (p.id)}
+				{@render portfolio(p, false)}
 			{/each}
 		</div>
 	{/if}
