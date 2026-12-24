@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/oxisto/money-gopher/internal/persistence"
@@ -24,6 +25,11 @@ type Yahoo struct {
 	Client *http.Client
 	// BaseURL of the API, overridable for tests.
 	BaseURL string
+
+	// symbols remembers what an ISIN resolved to, the search being the
+	// same every day.
+	mu      sync.Mutex
+	symbols map[string][]string
 }
 
 // NewYahoo returns the Yahoo provider with production defaults.
@@ -170,6 +176,30 @@ func (y *Yahoo) resolve(ctx context.Context, ins Instrument) ([]string, error) {
 	if query == "" {
 		query = ins.Ticker
 	}
+	key := query + "/" + ins.Currency
+
+	y.mu.Lock()
+	symbols, seen := y.symbols[key]
+	y.mu.Unlock()
+	if seen {
+		return symbols, nil
+	}
+	symbols, err := y.search(ctx, query, ins.Currency)
+	if err != nil {
+		return nil, err
+	}
+	y.mu.Lock()
+	if y.symbols == nil {
+		y.symbols = map[string][]string{}
+	}
+	y.symbols[key] = symbols
+	y.mu.Unlock()
+	return symbols, nil
+}
+
+// search asks the search API for the symbols of a query, the ones
+// likely quoted in the currency first.
+func (y *Yahoo) search(ctx context.Context, query, currency string) ([]string, error) {
 
 	u := fmt.Sprintf("%s/v1/finance/search?%s", y.BaseURL, url.Values{
 		"q": {query}, "quotesCount": {"10"}, "newsCount": {"0"},
@@ -189,7 +219,7 @@ func (y *Yahoo) resolve(ctx context.Context, ins Instrument) ([]string, error) {
 		return nil, fmt.Errorf("%w: no symbol for %s", ErrEmptyResult, query)
 	}
 	sort.SliceStable(symbols, func(i, j int) bool {
-		return suffixRank(symbols[i], ins.Currency) < suffixRank(symbols[j], ins.Currency)
+		return suffixRank(symbols[i], currency) < suffixRank(symbols[j], currency)
 	})
 	return symbols, nil
 }

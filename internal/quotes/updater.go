@@ -192,7 +192,12 @@ func (u *Updater) instrument(ctx context.Context, listing *persistence.Listing) 
 	return ins, nil
 }
 
-// updateListing fetches and stores one quote.
+// updateListing fetches and stores one quote: the latest daily bar of
+// the history provider when it knows the instrument, since that is an
+// exchange's own price, and the listing's provider's last print
+// otherwise. ING's header quotes Tradegate's last trade, which for a
+// thinly traded stock can sit well away from the Xetra close; a bond is
+// on no history feed and keeps the header.
 func (u *Updater) updateListing(ctx context.Context, listing *persistence.Listing) error {
 	provider, ok := u.Registry.Get(listing.QuoteProvider.String)
 	if !ok {
@@ -207,9 +212,11 @@ func (u *Updater) updateListing(ctx context.Context, listing *persistence.Listin
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 
-	quote, err := provider.LatestQuote(ctx, ins)
-	if err != nil {
-		return err
+	quote, ok := u.latestClose(ctx, listing, ins)
+	if !ok {
+		if quote, err = provider.LatestQuote(ctx, ins); err != nil {
+			return err
+		}
 	}
 
 	return u.DB.CreateQuote(ctx, persistence.CreateQuoteParams{
@@ -218,6 +225,29 @@ func (u *Updater) updateListing(ctx context.Context, listing *persistence.Listin
 		Time:  quote.Time.UTC(),
 		Price: quote.Price,
 	})
+}
+
+// latestClose is the last daily bar the history provider has for the
+// instrument, in the listing's currency, or false when it has none.
+func (u *Updater) latestClose(ctx context.Context, listing *persistence.Listing, ins Instrument) (Quote, bool) {
+	history, ok := u.Registry.History(listing.QuoteProvider.String)
+	if !ok {
+		return Quote{}, false
+	}
+	now := time.Now()
+	quotes, err := history.History(ctx, ins, now.AddDate(0, 0, -7), now)
+	if err != nil || len(quotes) == 0 {
+		return Quote{}, false
+	}
+	quote := quotes[len(quotes)-1]
+	if quote.Currency != "" && quote.Currency != listing.Currency {
+		price, err := fx.Convert(ctx, u.DB, quote.Price, quote.Currency, listing.Currency, quote.Time)
+		if err != nil {
+			return Quote{}, false
+		}
+		quote.Price, quote.Currency = price, ""
+	}
+	return quote, true
 }
 
 // Run updates all quotes now and then every interval, until the context is
