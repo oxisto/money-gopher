@@ -317,7 +317,17 @@ type RealizedGain struct {
 	PortfolioID   string
 	CashAccountID string
 	Currency      string
-	Amount        int64
+	// Amount is what the event earned: a payout as received, a sale's
+	// proceeds after its fees and taxes minus the FIFO cost basis.
+	Amount int64
+	// The detail of a sale, zero for a payout: the units sold, what they
+	// brought in after fees and taxes, their FIFO cost basis, and the fees
+	// and taxes the sale cost.
+	Units     float64
+	Proceeds  int64
+	CostBasis int64
+	Fees      int64
+	Taxes     int64
 }
 
 // RealizedGains replays txs (any order, from any number of portfolios/cash
@@ -362,6 +372,7 @@ func RealizedGains(txs []*persistence.Transaction, from, to time.Time) []Realize
 					TransactionID: tx.ID, Time: tx.Time, Type: "SELL", SecurityID: tx.SecurityID.String,
 					PortfolioID: tx.PortfolioID.String, CashAccountID: tx.CashAccountID.String,
 					Currency: tx.Currency, Amount: tx.CashDelta - basis,
+					Units: tx.Units, Proceeds: tx.CashDelta, CostBasis: basis, Fees: tx.Fees, Taxes: tx.Taxes,
 				})
 			}
 

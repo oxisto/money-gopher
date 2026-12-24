@@ -272,6 +272,26 @@ func (r *RealizedGainResolver) CashAccount(ctx context.Context) (*CashAccountRes
 	return &CashAccountResolver{db: r.db, account: account}, nil
 }
 
+// The detail of a sale; nil for a payout.
+func (r *RealizedGainResolver) saleMoney(v int64) *Money {
+	if r.gain.Type != "SELL" {
+		return nil
+	}
+	m := money(v, r.gain.Currency)
+	return &m
+}
+
+func (r *RealizedGainResolver) Units() *float64 {
+	if r.gain.Type != "SELL" {
+		return nil
+	}
+	return &r.gain.Units
+}
+func (r *RealizedGainResolver) Proceeds() *Money  { return r.saleMoney(r.gain.Proceeds) }
+func (r *RealizedGainResolver) CostBasis() *Money { return r.saleMoney(r.gain.CostBasis) }
+func (r *RealizedGainResolver) Fees() *Money      { return r.saleMoney(r.gain.Fees) }
+func (r *RealizedGainResolver) Taxes() *Money     { return r.saleMoney(r.gain.Taxes) }
+
 func (r *RealizedGainResolver) Amount() Money {
 	return money(r.gain.Amount, r.gain.Currency)
 }

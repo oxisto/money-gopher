@@ -28,6 +28,7 @@
 			label: 'Income',
 			icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4'
 		},
+		{ href: '/sales', label: 'Sales', icon: 'M4 17l6-6 4 4 6-8M4 21h16M14 7h6v6' },
 		{ href: '/year', label: 'Year', icon: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4' },
 		{ href: '/cash-flow', label: 'Cash flow', icon: 'M3 17l5-5 4 4 9-9M14 7h7v7' },
 		{ href: '/plan', label: 'Plan', icon: 'M3 20h18M5 17l4-6 4 3 7-9M17 5h3v3' },
