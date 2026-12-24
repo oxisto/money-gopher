@@ -226,3 +226,17 @@ SET
     transfer_id = ?
 WHERE
     id = ? RETURNING *;
+-- name: ListTransactionsByDocumentsOfPerson :many
+-- Every transaction any document of the person describes, with the
+-- document it belongs to, for loading a whole import list at once.
+SELECT
+    transaction_documents.document_id,
+    sqlc.embed(transactions)
+FROM
+    transactions
+    JOIN transaction_documents ON transaction_documents.transaction_id = transactions.id
+    JOIN documents ON documents.id = transaction_documents.document_id
+WHERE
+    documents.person_id = ?
+ORDER BY
+    transactions.time;

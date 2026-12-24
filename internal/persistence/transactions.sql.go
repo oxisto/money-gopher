@@ -630,6 +630,73 @@ func (q *Queries) ListTransactionsByDocument(ctx context.Context, documentID str
 	return items, nil
 }
 
+const listTransactionsByDocumentsOfPerson = `-- name: ListTransactionsByDocumentsOfPerson :many
+SELECT
+    transaction_documents.document_id,
+    transactions.id, transactions.type, transactions.time, transactions.portfolio_id, transactions.security_id, transactions.cash_account_id, transactions.units, transactions.price, transactions.fees, transactions.taxes, transactions.cash_delta, transactions.currency, transactions.source, transactions.created_at, transactions.document_id, transactions.price_currency, transactions.fx_rate, transactions.transfer_id, transactions.schedule_id, transactions.scheduled_for, transactions.note
+FROM
+    transactions
+    JOIN transaction_documents ON transaction_documents.transaction_id = transactions.id
+    JOIN documents ON documents.id = transaction_documents.document_id
+WHERE
+    documents.person_id = ?
+ORDER BY
+    transactions.time
+`
+
+type ListTransactionsByDocumentsOfPersonRow struct {
+	DocumentID  string
+	Transaction Transaction
+}
+
+// Every transaction any document of the person describes, with the
+// document it belongs to, for loading a whole import list at once.
+func (q *Queries) ListTransactionsByDocumentsOfPerson(ctx context.Context, personID string) ([]*ListTransactionsByDocumentsOfPersonRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTransactionsByDocumentsOfPerson, personID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListTransactionsByDocumentsOfPersonRow
+	for rows.Next() {
+		var i ListTransactionsByDocumentsOfPersonRow
+		if err := rows.Scan(
+			&i.DocumentID,
+			&i.Transaction.ID,
+			&i.Transaction.Type,
+			&i.Transaction.Time,
+			&i.Transaction.PortfolioID,
+			&i.Transaction.SecurityID,
+			&i.Transaction.CashAccountID,
+			&i.Transaction.Units,
+			&i.Transaction.Price,
+			&i.Transaction.Fees,
+			&i.Transaction.Taxes,
+			&i.Transaction.CashDelta,
+			&i.Transaction.Currency,
+			&i.Transaction.Source,
+			&i.Transaction.CreatedAt,
+			&i.Transaction.DocumentID,
+			&i.Transaction.PriceCurrency,
+			&i.Transaction.FxRate,
+			&i.Transaction.TransferID,
+			&i.Transaction.ScheduleID,
+			&i.Transaction.ScheduledFor,
+			&i.Transaction.Note,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTransactionsByPortfolio = `-- name: ListTransactionsByPortfolio :many
 SELECT
     id, type, time, portfolio_id, security_id, cash_account_id, units, price, fees, taxes, cash_delta, currency, source, created_at, document_id, price_currency, fx_rate, transfer_id, schedule_id, scheduled_for, note
