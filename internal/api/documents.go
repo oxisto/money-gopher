@@ -496,7 +496,7 @@ func (r *StagedTransactionResolver) DuplicateOf(ctx context.Context) (*Transacti
 	if err != nil || account == nil {
 		return nil, err
 	}
-	txs, err := r.db.ListTransactionsByCashAccount(ctx, sql.NullString{String: account.ID, Valid: true})
+	txs, err := cashAccountTransactions(ctx, r.db, account.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -525,7 +525,7 @@ func (r *StagedTransactionResolver) DuplicateOf(ctx context.Context) (*Transacti
 // linkedToThisDocument reports whether the staged row's own document
 // already describes tx.
 func (r *StagedTransactionResolver) linkedToThisDocument(ctx context.Context, tx *persistence.Transaction) (bool, error) {
-	docs, err := r.db.ListTransactionDocuments(ctx, tx.ID)
+	docs, err := transactionDocuments(ctx, r.db, tx)
 	if err != nil {
 		return false, err
 	}
@@ -691,7 +691,7 @@ func (r *DocumentResolver) SuggestedCashAccount(ctx context.Context) (*CashAccou
 // transactions that came from this document; see the schema doc comment
 // for why this matters before re-confirming a reprocessed document.
 func (r *DocumentResolver) Transactions(ctx context.Context) ([]*TransactionResolver, error) {
-	transactions, err := r.db.ListTransactionsByDocument(ctx, r.doc.ID)
+	transactions, err := documentTransactions(ctx, r.db, r.doc.PersonID, r.doc.ID)
 	if err != nil {
 		return nil, err
 	}
