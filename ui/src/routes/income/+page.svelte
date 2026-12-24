@@ -44,12 +44,12 @@
 		...(g.rent.amount || expectedRent
 			? [
 					{
-						label: 'Rent',
-						value: formatSignedMoney(g.rent),
+						label: g.rentTax.amount ? `Rent after ${Math.round((g.rentTax.amount / g.rent.amount) * 100)}% income tax assumed` : 'Rent',
+						value: formatSignedMoney(money(g.rent.amount - g.rentTax.amount)),
 						sub: g.rentTax.amount
-							? `${formatSignedMoney(money(g.rent.amount - g.rentTax.amount))} after ${Math.round((g.rentTax.amount / g.rent.amount) * 100)}% income tax assumed`
+							? `${formatSignedMoney(g.rent)} received${expectedRent ? ` · +${formatMoney(money(expectedRent))} expected` : ''}`
 							: (plus(expectedRent) ?? 'before income tax'),
-						tone: toneOf(g.rent.amount)
+						tone: toneOf(g.rent.amount - g.rentTax.amount)
 					}
 				]
 			: []),

@@ -129,6 +129,10 @@
 	const priorOther = $derived(
 		priorEarned - partsSum(priorIncome, priorPaidOut, priorLedger.loanInterest, priorValueChange, priorCosts)
 	);
+	// Earned after the income tax assumed on rent: the green figure, so
+	// that the parts add up to it.
+	const earnedNet = $derived(earned - income.rentTax);
+	const priorEarnedNet = $derived(priorEarned - priorIncome.rentTax);
 
 	const stats = $derived([
 		{
@@ -139,14 +143,14 @@
 		{
 			label: `Change in ${year}`,
 			value: signed(change),
-			sub: `${signed(putIn)} put in · ${signed(earned)} earned`,
+			sub: `${signed(putIn)} put in · ${signed(earnedNet)} earned${income.rentTax ? ' after tax assumed' : ''}`,
 			tone: toneOf(change)
 		},
 		{
-			label: `Earned in ${year}`,
-			value: signed(earned),
-			sub: `${signed(paidOut + income.rent + income.sales)} paid out and sold · ${signed(valueChange)} value change${ledger.loanInterest ? ` · ${signed(ledger.loanInterest)} loan interest` : ''}`,
-			tone: toneOf(earned)
+			label: income.rentTax ? `Earned in ${year}, after tax assumed on rent` : `Earned in ${year}`,
+			value: signed(earnedNet),
+			sub: `${signed(paidOut + income.rent - income.rentTax + income.sales)} paid out and sold · ${signed(valueChange)} value change${ledger.loanInterest ? ` · ${signed(ledger.loanInterest)} loan interest` : ''}`,
+			tone: toneOf(earnedNet)
 		}
 	]);
 
@@ -192,7 +196,7 @@
 	// What was earned, as bars: this year wide, the year before thin.
 	const parts = $derived([
 		{ label: 'Dividends & interest', now: paidOut, before: priorPaidOut },
-		{ label: 'Rent, before tax', now: income.rent, before: priorIncome.rent },
+		{ label: income.rentTax ? 'Rent, after tax assumed' : 'Rent', now: income.rent - income.rentTax, before: priorIncome.rent - priorIncome.rentTax },
 		{ label: 'Loan interest', now: ledger.loanInterest, before: priorLedger.loanInterest },
 		{ label: 'Sales', now: income.sales, before: priorIncome.sales },
 		{ label: 'Value change', now: valueChange, before: priorValueChange },
@@ -324,7 +328,7 @@
 				<line x1="196" x2="196" y1="0" y2={parts.length * 26 + 2} class="stroke-line" stroke-width="0.5" />
 			</svg>
 			<p class="mt-1 text-xs text-muted">
-				Wide: {year}. Thin: {prior}. Dividends and interest after withholding, rent as it arrives.
+				Wide: {year}. Thin: {prior}. Dividends and interest after withholding, rent after the income tax assumed.
 				{#if other}Not shown: {signed(other)} of refunds and other items.{/if}
 			</p>
 		</Panel>
@@ -374,9 +378,9 @@
 						</tr>
 						{#if income.rent || priorIncome.rent}
 							<tr class="border-t border-line">
-								<td class="py-1">Rent, before tax</td>
-								<td class={cell}>{signed(income.rent)}</td>
-								<td class="{cell} text-muted">{signed(priorIncome.rent)}</td>
+								<td class="py-1">Rent{income.rent ? `, after ${Math.round((income.rentTax / income.rent) * 100)}% income tax assumed` : ''}</td>
+								<td class={cell}>{signed(income.rent - income.rentTax)}</td>
+								<td class="{cell} text-muted">{signed(priorIncome.rent - priorIncome.rentTax)}</td>
 							</tr>
 						{/if}
 						{#if ledger.loanInterest || priorLedger.loanInterest}
@@ -409,18 +413,18 @@
 							</tr>
 						{/if}
 						<tr class="border-t border-line font-semibold">
-							<td class="py-1">Earned</td>
-							<td class="{cell} {toneOf(earned)}">{signed(earned)}</td>
-							<td class="{cell} text-muted">{signed(priorEarned)}</td>
+							<td class="py-1">Earned{income.rentTax ? ', after tax assumed on rent' : ''}</td>
+							<td class="{cell} {toneOf(earnedNet)}">{signed(earnedNet)}</td>
+							<td class="{cell} text-muted">{signed(priorEarnedNet)}</td>
 						</tr>
 						<tr class="text-xs text-muted">
 							<td class="py-1">taxes already withheld on dividends and interest</td>
 							<td class={cell}>{plain(ledger.withheld)}</td>
 							<td class={cell}>{plain(priorLedger.withheld)}</td>
 						</tr>
-						{#if income.rent || priorIncome.rent}
+						{#if income.rentTax || priorIncome.rentTax}
 							<tr class="text-xs text-muted">
-								<td class="py-1">income tax still due on the rent, {income.rent ? Math.round((income.rentTax / income.rent) * 100) : 0}% assumed</td>
+								<td class="py-1">income tax on the rent still due, taken off above; received {signed(income.rent)}</td>
 								<td class={cell}>{plain(income.rentTax)}</td>
 								<td class={cell}>{plain(priorIncome.rentTax)}</td>
 							</tr>
@@ -450,7 +454,7 @@
 							<td class="{cell} text-muted">{signed(priorPutIn)}</td>
 						</tr>
 						<tr class="border-t border-line">
-							<td class="py-1">Earned</td>
+							<td class="py-1">Earned{income.rentTax ? ', before the tax due on rent' : ''}</td>
 							<td class="{cell} {toneOf(earned)}">{signed(earned)}</td>
 							<td class="{cell} text-muted">{signed(priorEarned)}</td>
 						</tr>
