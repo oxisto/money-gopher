@@ -170,7 +170,7 @@
 <div class="flex flex-col gap-6 transition-opacity {navigating.to?.route.id === '/income' ? 'opacity-60' : ''}">
 	<StatStrip {stats} />
 
-	<div class="grid gap-5 lg:grid-cols-[3fr_2fr]">
+	<div class="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
 		<Panel title="Payouts by month">
 			<div class="flex h-72 items-end gap-1.5 pt-2" role="img" aria-label="Dividends and interest per month">
 				{#each months as m, i (m.label)}
@@ -240,7 +240,6 @@
 					<button type="button" class="text-xs text-muted hover:text-fg" onclick={() => (selected = null)}>Top payers</button>
 				{/if}
 			{/snippet}
-			<div class="h-80 overflow-y-auto">
 			{#if monthRows}
 				{#if monthRows.rows.length}
 					<ul class="num flex flex-col text-[13px]">
@@ -278,7 +277,6 @@
 			{:else}
 				<p class="text-sm text-muted">No dividends in {year}.</p>
 			{/if}
-			</div>
 		</Panel>
 	</div>
 
