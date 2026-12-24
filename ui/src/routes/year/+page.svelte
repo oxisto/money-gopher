@@ -205,8 +205,9 @@
 		{ label: 'Loan interest', now: ledger.loanInterest, before: priorLedger.loanInterest },
 		{ label: 'Sales', now: income.sales, before: priorIncome.sales },
 		{ label: 'Value change', now: valueChange, before: priorValueChange },
-		{ label: 'Fees and sale taxes', now: -costs, before: -priorCosts }
-	].filter((p) => p.now || p.before || p.label !== 'Loan interest'));
+		{ label: 'Fees and sale taxes', now: -costs, before: -priorCosts },
+		{ label: 'Refunds and other', now: other, before: priorOther }
+	].filter((p) => p.now || p.before || !['Loan interest', 'Refunds and other'].includes(p.label)));
 	const partScale = $derived(Math.max(1, ...parts.flatMap((p) => [Math.abs(p.now), Math.abs(p.before)])));
 
 	// What paid out each month, this year and the year before.
@@ -339,10 +340,14 @@
 						<span class="text-right whitespace-nowrap {toneOf(p.now)}">{signed(p.now)}</span>
 					</div>
 				{/each}
+				<div class="grid grid-cols-[9rem_1fr_5.5rem] items-center gap-2 border-t border-line pt-1.5 font-semibold">
+					<span>Earned{income.rentTax ? ', after tax assumed' : ''}</span>
+					<span class="text-xs font-normal text-muted">{signed(priorEarnedNet)} in {prior}</span>
+					<span class="text-right whitespace-nowrap {toneOf(earnedNet)}">{signed(earnedNet)}</span>
+				</div>
 			</div>
 			<p class="mt-1 text-xs text-muted">
 				Wide: {year}. Thin: {prior}. Dividends and interest after withholding, rent after the income tax assumed.
-				{#if other}Not shown: {signed(other)} of refunds and other items.{/if}
 			</p>
 		</Panel>
 
