@@ -9,6 +9,7 @@ const RealizedGains = graphql(`
 			currency
 			dividends { amount currency }
 			interest { amount currency }
+			rent { amount currency }
 			tradingGains { amount currency }
 			total { amount currency }
 			entries {
@@ -16,7 +17,7 @@ const RealizedGains = graphql(`
 				time
 				type
 				amount { amount currency }
-				asset { id displayName }
+				asset { id displayName kind }
 				cashAccount { displayName }
 				portfolio { displayName }
 			}
@@ -35,7 +36,7 @@ const ExpectedIncome = graphql(`
 				displayName
 				type
 				cashAccount { id displayName }
-				asset { id displayName }
+				asset { id displayName kind }
 			}
 		}
 	}

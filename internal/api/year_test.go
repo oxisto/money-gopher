@@ -85,6 +85,30 @@ func TestNetWorthAt_HoldingsAndAllocation(t *testing.T) {
 		t.Errorf("allocation = %v, want STOCK 120000 and CASH -100000", got)
 	}
 
+	// A property's payout is rent, apart from the dividends.
+	flatID := exec(t, schema, ctx, `mutation {
+		createAsset(input: { displayName: "Flat", kind: PROPERTY, listings: [{ ticker: "FLAT", currency: "EUR" }] }) { id }
+	}`, nil)["createAsset"].(map[string]any)["id"].(string)
+	for i, params := range []persistence.CreateTransactionParams{
+		{Type: "DIVIDEND", Time: time.Date(2025, 7, 1, 0, 0, 0, 0, time.UTC), SecurityID: sql.NullString{String: flatID, Valid: true}, CashDelta: 35000},
+		{Type: "DIVIDEND", Time: time.Date(2025, 8, 1, 0, 0, 0, 0, time.UTC), SecurityID: sql.NullString{String: assetID, Valid: true}, CashDelta: 1000},
+	} {
+		params.ID, params.Currency = "pay"+string(rune('a'+i)), "EUR"
+		params.PortfolioID = sql.NullString{String: portfolioID, Valid: true}
+		params.CashAccountID = sql.NullString{String: accountID, Valid: true}
+		if _, err := db.CreateTransaction(ctx, params); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gains := exec(t, schema, ctx, `query {
+		realizedGains(from: "2025-01-01T00:00:00Z", to: "2026-01-01T00:00:00Z") {
+			dividends { amount } rent { amount } total { amount }
+		}
+	}`, nil)["realizedGains"].(map[string]any)
+	if gains["dividends"].(map[string]any)["amount"].(float64) != 1000 || gains["rent"].(map[string]any)["amount"].(float64) != 35000 || gains["total"].(map[string]any)["amount"].(float64) != 36000 {
+		t.Errorf("realizedGains = %v, want dividends 1000, rent 35000, total 36000", gains)
+	}
+
 	movers := data["securityReturns"].([]any)
 	if len(movers) != 1 {
 		t.Fatalf("securityReturns = %v, want one", movers)

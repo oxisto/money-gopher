@@ -129,8 +129,45 @@ func (r *RealizedGainsResolver) sum(typ string) (v int64) {
 	return
 }
 
-func (r *RealizedGainsResolver) Dividends() Money {
-	return money(r.sum("DIVIDEND"), r.currency())
+// rent is what the properties paid: the dividends of securities of kind
+// PROPERTY. The kinds are looked up once per security.
+func (r *RealizedGainsResolver) rent(ctx context.Context) (int64, error) {
+	kinds := map[string]string{}
+	var v int64
+	for _, g := range r.gains {
+		if g.Type != "DIVIDEND" || g.SecurityID == "" {
+			continue
+		}
+		kind, seen := kinds[g.SecurityID]
+		if !seen {
+			security, err := r.db.GetSecurity(ctx, g.SecurityID)
+			if err != nil {
+				return 0, err
+			}
+			kind = security.AssetKind.String
+			kinds[g.SecurityID] = kind
+		}
+		if kind == "PROPERTY" {
+			v += g.Amount
+		}
+	}
+	return v, nil
+}
+
+func (r *RealizedGainsResolver) Dividends(ctx context.Context) (Money, error) {
+	rent, err := r.rent(ctx)
+	if err != nil {
+		return Money{}, err
+	}
+	return money(r.sum("DIVIDEND")-rent, r.currency()), nil
+}
+
+func (r *RealizedGainsResolver) Rent(ctx context.Context) (Money, error) {
+	rent, err := r.rent(ctx)
+	if err != nil {
+		return Money{}, err
+	}
+	return money(rent, r.currency()), nil
 }
 
 func (r *RealizedGainsResolver) Interest() Money {

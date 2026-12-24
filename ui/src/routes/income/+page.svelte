@@ -27,16 +27,23 @@
 	// What the schedules still expect to pay out before the year ends:
 	// a forecast, kept apart from what is realized.
 	const expected = $derived(data.expected);
-	const expectedOf = (type: 'DIVIDEND' | 'INTEREST') =>
-		expected.filter((f) => f.schedule.type === type).reduce((s, f) => s + f.amount.amount, 0);
-	const expectedDividends = $derived(expectedOf('DIVIDEND'));
-	const expectedInterest = $derived(expectedOf('INTEREST'));
-	const expectedTotal = $derived(expectedDividends + expectedInterest);
+	// Rent is a dividend on a property, kept apart from the dividends.
+	const isRentFlow = (f: (typeof expected)[number]) => f.schedule.asset?.kind === 'PROPERTY';
+	const isRent = (e: (typeof entries)[number]) => e.type === 'DIVIDEND' && e.asset?.kind === 'PROPERTY';
+	const expectedOf = (pred: (f: (typeof expected)[number]) => boolean) =>
+		expected.filter(pred).reduce((s, f) => s + f.amount.amount, 0);
+	const expectedDividends = $derived(expectedOf((f) => f.schedule.type === 'DIVIDEND' && !isRentFlow(f)));
+	const expectedInterest = $derived(expectedOf((f) => f.schedule.type === 'INTEREST'));
+	const expectedRent = $derived(expectedOf((f) => f.schedule.type === 'DIVIDEND' && isRentFlow(f)));
+	const expectedTotal = $derived(expectedDividends + expectedInterest + expectedRent);
 	const plus = (amount: number) => (amount ? `+${formatMoney(money(amount))} expected` : undefined);
 
 	const stats = $derived([
 		{ label: 'Dividends', value: formatSignedMoney(g.dividends), sub: plus(expectedDividends), tone: toneOf(g.dividends.amount) },
 		{ label: 'Interest', value: formatSignedMoney(g.interest), sub: plus(expectedInterest), tone: toneOf(g.interest.amount) },
+		...(g.rent.amount || expectedRent
+			? [{ label: 'Rent', value: formatSignedMoney(g.rent), sub: plus(expectedRent) ?? 'before income tax', tone: toneOf(g.rent.amount) }]
+			: []),
 		{
 			label: 'Sales',
 			value: formatSignedMoney(g.tradingGains),
@@ -56,23 +63,26 @@
 	// Dividends and interest per month, stacked; sales stay out of the bars
 	// because a loss would have to point down and muddle the picture.
 	const months = $derived.by(() => {
-		const rows = Array.from({ length: 12 }, () => ({ dividends: 0, interest: 0, expected: 0 }));
+		const rows = Array.from({ length: 12 }, () => ({ dividends: 0, interest: 0, rent: 0, expected: 0 }));
 		for (const e of entries) {
 			const m = e.time.getMonth();
-			if (e.type === 'DIVIDEND') rows[m].dividends += e.amount.amount;
+			if (isRent(e)) rows[m].rent += e.amount.amount;
+			else if (e.type === 'DIVIDEND') rows[m].dividends += e.amount.amount;
 			if (e.type === 'INTEREST') rows[m].interest += e.amount.amount;
 		}
 		for (const f of expected) rows[f.date.getMonth()].expected += f.amount.amount;
-		const max = Math.max(...rows.map((r) => r.dividends + r.interest + r.expected), 1);
+		const max = Math.max(...rows.map((r) => r.dividends + r.interest + r.rent + r.expected), 1);
 		const label = new Intl.DateTimeFormat(undefined, { month: 'short' });
 		const long = new Intl.DateTimeFormat(undefined, { month: 'long' });
 		return rows.map((r, i) => ({
 			label: label.format(new Date(2000, i, 1)),
 			title:
 				`${long.format(new Date(2000, i, 1))}: ${formatMoney(money(r.dividends))} dividends, ${formatMoney(money(r.interest))} interest` +
+				(r.rent ? `, ${formatMoney(money(r.rent))} rent` : '') +
 				(r.expected ? `, ${formatMoney(money(r.expected))} expected` : ''),
 			dividends: (r.dividends / max) * 100,
 			interest: (r.interest / max) * 100,
+			rent: (r.rent / max) * 100,
 			expected: (r.expected / max) * 100
 		}));
 	});
@@ -80,7 +90,7 @@
 	const payers = $derived.by(() => {
 		const byAsset = new Map<string, { id: string; name: string; amount: number; count: number }>();
 		for (const e of entries) {
-			if (e.type !== 'DIVIDEND' || !e.asset) continue;
+			if (e.type !== 'DIVIDEND' || !e.asset || isRent(e)) continue;
 			const p = byAsset.get(e.asset.id) ?? { id: e.asset.id, name: e.asset.displayName, amount: 0, count: 0 };
 			p.amount += e.amount.amount;
 			p.count += 1;
@@ -113,7 +123,7 @@
 <div class="mb-6 flex flex-wrap items-center gap-3">
 	<div class="flex-1">
 		<h1 class="text-lg font-semibold">Income</h1>
-		<p class="text-[13px] text-muted">What your money paid out: dividends, interest and the result of completed sales.</p>
+		<p class="text-[13px] text-muted">What your money paid out: dividends, interest, rent and the result of completed sales.</p>
 	</div>
 	<Segmented label="Year" options={years.map((y) => ({ value: y, label: y }))} bind:value={year} onchange={loadYear} />
 </div>
@@ -122,16 +132,17 @@
 	<StatStrip {stats} />
 
 	<div class="grid gap-5 lg:grid-cols-[3fr_2fr]">
-		<Panel title="Dividends & interest by month">
+		<Panel title="Payouts by month">
 			<div class="flex min-h-44 flex-1 items-end gap-1.5 pt-2" role="img" aria-label="Dividends and interest per month">
 				{#each months as m (m.label)}
 					<div class="flex h-full flex-1 flex-col items-center justify-end gap-1" title={m.title}>
-						<div class="flex w-full max-w-8 flex-col justify-end" style="height: {m.dividends + m.interest + m.expected}%">
+						<div class="flex w-full max-w-8 flex-col justify-end" style="height: {m.dividends + m.interest + m.rent + m.expected}%">
 							{#if m.expected}
 								<span class="rounded-t-[3px] border border-dashed border-accent/60 bg-accent/15" style="flex: {m.expected} 1 0"></span>
 							{/if}
-							<span class="bg-accent/45 {m.expected ? '' : 'rounded-t-[3px]'}" style="flex: {m.interest} 1 0"></span>
-							<span class="bg-accent {m.interest || m.expected ? '' : 'rounded-t-[3px]'}" style="flex: {m.dividends} 1 0"></span>
+							<span class="bg-accent/25 {m.expected ? '' : 'rounded-t-[3px]'}" style="flex: {m.rent} 1 0"></span>
+							<span class="bg-accent/45 {m.expected || m.rent ? '' : 'rounded-t-[3px]'}" style="flex: {m.interest} 1 0"></span>
+							<span class="bg-accent {m.interest || m.rent || m.expected ? '' : 'rounded-t-[3px]'}" style="flex: {m.dividends} 1 0"></span>
 						</div>
 						<span class="text-[10px] text-muted">{m.label}</span>
 					</div>
@@ -140,6 +151,9 @@
 			<div class="flex gap-4 text-xs text-muted">
 				<span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] bg-accent"></span>Dividends</span>
 				<span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] bg-accent/45"></span>Interest</span>
+				{#if g.rent.amount || expectedRent}
+					<span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] bg-accent/25"></span>Rent</span>
+				{/if}
 				{#if expected.length}
 					<span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] border border-dashed border-accent/60 bg-accent/15"></span>Expected</span>
 				{/if}

@@ -42,16 +42,13 @@
 	const isRent = (e: Entry) => e.type === 'DIVIDEND' && e.asset?.kind === 'PROPERTY';
 	const sumOf = (entries: Entry[], pred: (e: Entry) => boolean) =>
 		entries.filter(pred).reduce((s, e) => s + e.amount.amount, 0);
-	const split = (g: typeof data.gains | typeof data.prior) => {
-		const rent = sumOf(g.entries, isRent);
-		return {
-			dividends: g.dividends.amount - rent,
-			interest: g.interest.amount,
-			rent,
-			rentTax: Math.round(rent * RENT_TAX),
-			sales: g.tradingGains.amount
-		};
-	};
+	const split = (g: typeof data.gains | typeof data.prior) => ({
+		dividends: g.dividends.amount,
+		interest: g.interest.amount,
+		rent: g.rent.amount,
+		rentTax: Math.round(g.rent.amount * RENT_TAX),
+		sales: g.tradingGains.amount
+	});
 	const income = $derived(split(data.gains));
 	const priorIncome = $derived(split(data.prior));
 	const paidOut = $derived(income.dividends + income.interest);

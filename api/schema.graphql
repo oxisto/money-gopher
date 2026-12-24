@@ -509,11 +509,14 @@ type RealizedGains {
   from: Time!
   to: Time!
   currency: String!
+  "Dividends and coupons, net of withholding; rent is apart."
   dividends: Money!
   interest: Money!
+  "What the properties paid: a DIVIDEND on an asset of kind PROPERTY, as it arrives, before income tax."
+  rent: Money!
   "The summed profit/loss of all sales completed in the period."
   tradingGains: Money!
-  "dividends + interest + tradingGains."
+  "dividends + interest + rent + tradingGains."
   total: Money!
   "The individual events making up the totals, most recent first."
   entries: [RealizedGain!]!
