@@ -60,10 +60,10 @@
 			tone: toneOf(g.tradingGains.amount)
 		},
 		{
-			label: 'Total',
+			label: `Realized in ${year}`,
 			value: formatSignedMoney(money(g.total.amount - g.rentTax.amount)),
 			sub: [
-				g.rentTax.amount ? `after the income tax assumed on rent` : `realized in ${year}`,
+				g.rentTax.amount ? `after the income tax assumed on rent` : `what was paid out and sold`,
 				expectedTotal ? `${formatSignedMoney(money(g.total.amount - g.rentTax.amount + expectedTotal))} with forecast` : ''
 			]
 				.filter(Boolean)
