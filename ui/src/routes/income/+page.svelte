@@ -108,8 +108,21 @@
 		}));
 	});
 
-	// The month under the pointer or the keyboard, for the tooltip.
+	// The month under the pointer or the keyboard: the side panel lists
+	// its payouts, and the top payers again when there is none.
 	let hovered = $state<number | null>(null);
+	const monthRows = $derived.by(() => {
+		if (hovered === null) return null;
+		const m = hovered;
+		const paid = entries
+			.filter((e) => e.time.getMonth() === m && e.type !== 'SELL')
+			.map((e) => ({ key: e.id, name: e.asset?.displayName ?? (e.cashAccount?.displayName ?? 'Interest'), amount: e.amount.amount, expected: false, time: e.time }));
+		const due = expected
+			.filter((f) => f.date.getMonth() === m)
+			.map((f) => ({ key: f.schedule.id + f.date.toISOString(), name: f.schedule.displayName, amount: f.amount.amount, expected: true, time: f.date }));
+		const rows = [...paid, ...due].sort((a, b) => a.time.getTime() - b.time.getTime());
+		return { name: months[m].name, rows, total: rows.reduce((s, r) => s + r.amount, 0) };
+	});
 
 	const payers = $derived.by(() => {
 		const byAsset = new Map<string, { id: string; name: string; amount: number; count: number }>();
@@ -169,24 +182,6 @@
 						onfocus={() => (hovered = i)}
 						onblur={() => (hovered = null)}
 					>
-						{#if hovered === i && m.total}
-							<div
-								class="num pointer-events-none absolute bottom-full z-10 mb-1 w-44 rounded-lg border border-line bg-raised p-2 text-xs shadow-md {i < 3 ? 'left-0' : i > 8 ? 'right-0' : 'left-1/2 -translate-x-1/2'}"
-								role="tooltip"
-							>
-								<div class="mb-1 flex justify-between font-medium">
-									<span>{m.name}</span>
-									<span>{formatMoney(money(m.total))}</span>
-								</div>
-								{#each m.pieces as p (p.label)}
-									<div class="flex items-center gap-1.5 text-muted">
-										<span class="size-2 shrink-0 rounded-[2px] {p.color}"></span>
-										<span class="flex-1">{p.label}</span>
-										<span class="text-fg">{formatMoney(money(p.amount))}</span>
-									</div>
-								{/each}
-							</div>
-						{/if}
 						<div class="flex w-full max-w-8 flex-col justify-end transition-opacity {hovered !== null && hovered !== i ? 'opacity-60' : ''}" style="height: {m.dividends + m.interest + m.rent + m.expected}%">
 							{#if m.expected}
 								<span class="rounded-t-[3px] border border-dashed border-accent/60 bg-accent/15" style="flex: {m.expected} 1 0"></span>
@@ -211,8 +206,25 @@
 			</div>
 		</Panel>
 
-		<Panel title="Top dividend payers">
-			{#if payers.length}
+		<Panel title={monthRows ? `${monthRows.name}` : 'Top dividend payers'}>
+			{#if monthRows}
+				{#if monthRows.rows.length}
+					<ul class="num flex flex-col text-[13px]">
+						{#each monthRows.rows as r (r.key)}
+							<li class="flex items-center justify-between gap-3 border-t border-line py-1.5 first:border-t-0 {r.expected ? 'text-muted' : ''}">
+								<span class="truncate">{formatDate(r.time)} · {r.name}</span>
+								<span class="shrink-0">{r.expected ? '≈ ' : ''}{formatMoney(money(r.amount))}</span>
+							</li>
+						{/each}
+						<li class="flex justify-between gap-3 border-t border-line pt-1.5 font-semibold">
+							<span>Total</span>
+							<span>{formatMoney(money(monthRows.total))}</span>
+						</li>
+					</ul>
+				{:else}
+					<p class="text-sm text-muted">Nothing paid out in {monthRows.name}.</p>
+				{/if}
+			{:else if payers.length}
 				<ul class="num flex flex-col gap-2 text-[13px]">
 					{#each payers as p (p.id)}
 						<li>
