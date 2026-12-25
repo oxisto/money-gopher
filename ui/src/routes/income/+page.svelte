@@ -72,18 +72,24 @@
 		}
 	]);
 
-	// Dividends and interest per month, stacked; sales stay out of the bars
-	// because a loss would have to point down and muddle the picture.
+	// Dividends, interest, rent and the sales' gains per month, stacked;
+	// a month's losses from sales hang below the baseline on their own
+	// scale, so that a bad sale does not flatten the payouts.
 	const months = $derived.by(() => {
-		const rows = Array.from({ length: 12 }, () => ({ dividends: 0, interest: 0, rent: 0, expected: 0 }));
+		const rows = Array.from({ length: 12 }, () => ({ dividends: 0, interest: 0, rent: 0, expected: 0, gains: 0, losses: 0 }));
 		for (const e of entries) {
 			const m = e.time.getMonth();
 			if (isRent(e)) rows[m].rent += e.amount.amount;
 			else if (e.type === 'DIVIDEND') rows[m].dividends += e.amount.amount;
 			if (e.type === 'INTEREST') rows[m].interest += e.amount.amount;
+			if (e.type === 'SELL') {
+				if (e.amount.amount >= 0) rows[m].gains += e.amount.amount;
+				else rows[m].losses += -e.amount.amount;
+			}
 		}
 		for (const f of expected) rows[f.date.getMonth()].expected += f.amount.amount;
-		const max = Math.max(...rows.map((r) => r.dividends + r.interest + r.rent + r.expected), 1);
+		const max = Math.max(...rows.map((r) => r.dividends + r.interest + r.rent + r.expected + r.gains), 1);
+		const maxLoss = Math.max(...rows.map((r) => r.losses), 0);
 		const label = new Intl.DateTimeFormat(undefined, { month: 'short' });
 		const long = new Intl.DateTimeFormat(undefined, { month: 'long' });
 		return rows.map((r, i) => ({
@@ -98,14 +104,27 @@
 				{ label: 'Dividends', amount: r.dividends, color: 'bg-accent' },
 				{ label: 'Interest', amount: r.interest, color: 'bg-accent/45' },
 				{ label: 'Rent', amount: r.rent, color: 'bg-accent/25' },
+				{ label: 'Sales', amount: r.gains, color: 'bg-pos/70' },
+				{ label: 'Losses', amount: -r.losses, color: 'bg-neg/70' },
 				{ label: 'Expected', amount: r.expected, color: 'border border-dashed border-accent/60 bg-accent/15' }
 			].filter((p) => p.amount),
-			total: r.dividends + r.interest + r.rent + r.expected,
+			total: r.dividends + r.interest + r.rent + r.expected + r.gains - r.losses,
 			dividends: (r.dividends / max) * 100,
 			interest: (r.interest / max) * 100,
 			rent: (r.rent / max) * 100,
-			expected: (r.expected / max) * 100
+			gains: (r.gains / max) * 100,
+			expected: (r.expected / max) * 100,
+			loss: maxLoss ? (r.losses / maxLoss) * 100 : 0
 		}));
+	});
+	// The share of the chart's height the losses take: as much as the
+	// worst month needs on the payouts' scale, up to a third.
+	const lossSpace = $derived.by(() => {
+		const maxLoss = Math.max(...months.map((m) => m.loss), 0);
+		if (!maxLoss) return 0;
+		const worst = Math.max(...entries.filter((e) => e.type === 'SELL').map((e) => -e.amount.amount), 0);
+		const top = Math.max(...entries.filter((e) => e.type !== 'SELL').map((e) => e.amount.amount), 1);
+		return Math.min(worst / (worst + top * 3), 1 / 3);
 	});
 
 	// The month under the pointer or the keyboard gets a card with its
@@ -210,13 +229,23 @@
 								<p class="mt-1 text-[10px] text-muted">{selected === i ? 'Click to unpin' : 'Click for the list'}</p>
 							</div>
 						{/if}
-						<div class="flex w-full max-w-8 flex-col justify-end transition-opacity {(hovered ?? selected) !== null && hovered !== i && selected !== i ? 'opacity-60' : ''}" style="height: {m.dividends + m.interest + m.rent + m.expected}%">
-							{#if m.expected}
-								<span class="rounded-t-[3px] border border-dashed border-accent/60 bg-accent/15" style="flex: {m.expected} 1 0"></span>
+						<div class="flex h-full w-full max-w-8 flex-col transition-opacity {(hovered ?? selected) !== null && hovered !== i && selected !== i ? 'opacity-60' : ''}">
+							<div class="flex flex-1 flex-col justify-end">
+								<div class="flex flex-col justify-end" style="height: {m.dividends + m.interest + m.rent + m.expected + m.gains}%">
+									{#if m.expected}
+										<span class="rounded-t-[3px] border border-dashed border-accent/60 bg-accent/15" style="flex: {m.expected} 1 0"></span>
+									{/if}
+									<span class="bg-pos/70 {m.expected ? '' : 'rounded-t-[3px]'}" style="flex: {m.gains} 1 0"></span>
+									<span class="bg-accent/25 {m.expected || m.gains ? '' : 'rounded-t-[3px]'}" style="flex: {m.rent} 1 0"></span>
+									<span class="bg-accent/45 {m.expected || m.gains || m.rent ? '' : 'rounded-t-[3px]'}" style="flex: {m.interest} 1 0"></span>
+									<span class="bg-accent {m.interest || m.rent || m.gains || m.expected ? '' : 'rounded-t-[3px]'}" style="flex: {m.dividends} 1 0"></span>
+								</div>
+							</div>
+							{#if lossSpace}
+								<div class="border-t border-line" style="height: {lossSpace * 100}%">
+									<span class="block rounded-b-[3px] bg-neg/70" style="height: {m.loss}%"></span>
+								</div>
 							{/if}
-							<span class="bg-accent/25 {m.expected ? '' : 'rounded-t-[3px]'}" style="flex: {m.rent} 1 0"></span>
-							<span class="bg-accent/45 {m.expected || m.rent ? '' : 'rounded-t-[3px]'}" style="flex: {m.interest} 1 0"></span>
-							<span class="bg-accent {m.interest || m.rent || m.expected ? '' : 'rounded-t-[3px]'}" style="flex: {m.dividends} 1 0"></span>
 						</div>
 						<span class="text-[10px] {selected === i ? 'font-semibold text-fg' : 'text-muted'}">{m.label}</span>
 					</div>
@@ -227,6 +256,12 @@
 				<span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] bg-accent/45"></span>Interest</span>
 				{#if g.rent.amount || expectedRent}
 					<span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] bg-accent/25"></span>Rent</span>
+				{/if}
+				{#if months.some((m) => m.gains)}
+					<span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] bg-pos/70"></span>Sales</span>
+				{/if}
+				{#if lossSpace}
+					<span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] bg-neg/70"></span>Losses</span>
 				{/if}
 				{#if expected.length}
 					<span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] border border-dashed border-accent/60 bg-accent/15"></span>Expected</span>
