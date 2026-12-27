@@ -28,3 +28,10 @@ FROM
     users
 ORDER BY
     display_name;
+
+-- name: UpdateUserDisplayName :one
+UPDATE users
+SET
+    display_name = ?
+WHERE
+    id = ? RETURNING *;
