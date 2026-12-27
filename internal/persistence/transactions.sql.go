@@ -516,6 +516,38 @@ func (q *Queries) ListConfirmableTransactions(ctx context.Context, arg ListConfi
 	return items, nil
 }
 
+const listDocumentedTransactionIDs = `-- name: ListDocumentedTransactionIDs :many
+SELECT DISTINCT
+    transaction_id
+FROM
+    transaction_documents
+`
+
+// The transactions that have at least one document, for marking which
+// movements a statement or note confirms.
+func (q *Queries) ListDocumentedTransactionIDs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listDocumentedTransactionIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var transaction_id string
+		if err := rows.Scan(&transaction_id); err != nil {
+			return nil, err
+		}
+		items = append(items, transaction_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTransactionsByCashAccount = `-- name: ListTransactionsByCashAccount :many
 SELECT
     id, type, time, portfolio_id, security_id, cash_account_id, units, price, fees, taxes, cash_delta, currency, source, created_at, document_id, price_currency, fx_rate, transfer_id, schedule_id, scheduled_for, note

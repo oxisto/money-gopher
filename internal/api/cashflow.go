@@ -241,22 +241,42 @@ func cashFlowFor(ctx context.Context, db *persistence.DB, person *persistence.Pe
 		}
 	}
 
-	// Actuals: the real movements on the cash accounts, estimated ones
-	// included — their imported rows are the truth for the months a
-	// statement covers. An expectation no statement has confirmed is not.
-	for _, a := range cashAccounts {
+	// Every account's transactions, loaded once: the actuals come from the
+	// cash accounts, and a transfer's other leg can sit on any account of
+	// the person. Looking each leg up on its own scanned the transactions
+	// table once per transfer.
+	txsByAccount := map[string][]*persistence.Transaction{}
+	legs := map[string][]*persistence.Transaction{}
+	for _, a := range accounts {
 		txs, err := db.ListTransactionsByCashAccount(ctx, sql.NullString{String: a.ID, Valid: true})
 		if err != nil {
 			return nil, err
 		}
-		links, err := db.ListTransactionDocumentsByCashAccount(ctx, sql.NullString{String: a.ID, Valid: true})
-		if err != nil {
-			return nil, err
+		txsByAccount[a.ID] = txs
+		for _, tx := range txs {
+			if tx.TransferID.Valid {
+				legs[tx.TransferID.String] = append(legs[tx.TransferID.String], tx)
+			}
 		}
-		documented := map[string]bool{}
-		for _, l := range links {
-			documented[l.TransactionID] = true
-		}
+	}
+
+	// Which movements a document confirms. Only the IDs are needed, so one
+	// light query serves every account; fetching each account's links with
+	// their documents cost a third of a second per account.
+	documentedIDs, err := db.ListDocumentedTransactionIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	documented := make(map[string]bool, len(documentedIDs))
+	for _, id := range documentedIDs {
+		documented[id] = true
+	}
+
+	// Actuals: the real movements on the cash accounts, estimated ones
+	// included — their imported rows are the truth for the months a
+	// statement covers. An expectation no statement has confirmed is not.
+	for _, a := range cashAccounts {
+		txs := txsByAccount[a.ID]
 		for _, tx := range txs {
 			i := index(tx.Time.UTC())
 			if i < 0 || i >= months {
@@ -270,8 +290,10 @@ func cashFlowFor(ctx context.Context, db *persistence.DB, person *persistence.Pe
 			}
 			counterpart := ""
 			if tx.TransferID.Valid {
-				if other, err := db.GetTransferCounterpart(ctx, persistence.GetTransferCounterpartParams{TransferID: tx.TransferID, ID: tx.ID}); err == nil && other.CashAccountID.Valid {
-					counterpart = kinds[other.CashAccountID.String]
+				for _, other := range legs[tx.TransferID.String] {
+					if other.ID != tx.ID && other.CashAccountID.Valid {
+						counterpart = kinds[other.CashAccountID.String]
+					}
 				}
 			}
 			kind, amount := actualKind(tx, counterpart)
