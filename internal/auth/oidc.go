@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -47,14 +48,16 @@ type oidcDiscovery struct {
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
 	TokenEndpoint         string `json:"token_endpoint"`
 	JWKSURI               string `json:"jwks_uri"`
+	UserinfoEndpoint      string `json:"userinfo_endpoint"`
 }
 
 // OIDCHandler implements the authorization-code OIDC flow.
 type OIDCHandler struct {
-	db     *persistence.DB
-	issuer string
-	jwks   jwkset.Storage
-	oauth2 oauth2.Config
+	db       *persistence.DB
+	issuer   string
+	jwks     jwkset.Storage
+	oauth2   oauth2.Config
+	userinfo string
 }
 
 // NewOIDCHandler discovers the provider and returns an OIDCHandler. It
@@ -74,9 +77,10 @@ func NewOIDCHandler(ctx context.Context, db *persistence.DB, cfg OIDCConfig) (*O
 	}
 
 	return &OIDCHandler{
-		db:     db,
-		issuer: cfg.Issuer,
-		jwks:   jwks,
+		db:       db,
+		issuer:   cfg.Issuer,
+		jwks:     jwks,
+		userinfo: disc.UserinfoEndpoint,
 		oauth2: oauth2.Config{
 			ClientID:     cfg.ClientID,
 			ClientSecret: cfg.ClientSecret,
@@ -197,7 +201,12 @@ func (h *OIDCHandler) CallbackHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "id_token missing sub claim", http.StatusUnauthorized)
 		return
 	}
-	name, _ := claims["name"].(string)
+	name := displayNameFrom(claims)
+	if name == "" {
+		// Some providers, tsidp among them, keep the name out of the ID
+		// token and hand it out only at the userinfo endpoint.
+		name = h.fetchUserinfoName(r.Context(), token)
+	}
 
 	user, err := provisionUser(r.Context(), h.db, h.issuer, subject, name)
 	if err != nil {
@@ -224,6 +233,42 @@ func (h *OIDCHandler) LogoutHandler(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/login", http.StatusFound)
 }
 
+// displayNameFrom picks the most readable name among the claims: the full
+// name, then a username or the email address.
+func displayNameFrom(claims map[string]any) string {
+	for _, key := range []string{"name", "preferred_username", "email", "user", "username"} {
+		if v, _ := claims[key].(string); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// fetchUserinfoName asks the provider's userinfo endpoint for a display
+// name. A failure only costs the name, never the login.
+func (h *OIDCHandler) fetchUserinfoName(ctx context.Context, token *oauth2.Token) string {
+	if h.userinfo == "" {
+		return ""
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.userinfo, nil)
+	if err != nil {
+		return ""
+	}
+	res, err := h.oauth2.Client(ctx, token).Do(req)
+	if err != nil {
+		return ""
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return ""
+	}
+	var claims map[string]any
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&claims); err != nil {
+		return ""
+	}
+	return displayNameFrom(claims)
+}
+
 // provisionUser looks up the user by (issuer, subject) identity, creating
 // them if new. Shared by the external OIDC flow and the embedded builtin
 // auth flow, which identify users differently but both land here.
@@ -243,7 +288,18 @@ func provisionUser(ctx context.Context, db *persistence.DB, issuer, subject, dis
 			DisplayName: displayName,
 		})
 	}
-	return user, err
+	if err != nil {
+		return nil, err
+	}
+	// A user created before the provider gave a name carries the subject
+	// as a placeholder; the first real name replaces it.
+	if displayName != "" && user.DisplayName == subject && displayName != subject {
+		return db.UpdateUserDisplayName(ctx, persistence.UpdateUserDisplayNameParams{
+			DisplayName: displayName,
+			ID:          user.ID,
+		})
+	}
+	return user, nil
 }
 
 func setTempCookie(w http.ResponseWriter, name, value string) {

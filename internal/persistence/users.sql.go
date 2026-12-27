@@ -128,3 +128,29 @@ func (q *Queries) ListUsers(ctx context.Context) ([]*User, error) {
 	}
 	return items, nil
 }
+
+const updateUserDisplayName = `-- name: UpdateUserDisplayName :one
+UPDATE users
+SET
+    display_name = ?
+WHERE
+    id = ? RETURNING id, issuer, subject, display_name, created_at
+`
+
+type UpdateUserDisplayNameParams struct {
+	DisplayName string
+	ID          string
+}
+
+func (q *Queries) UpdateUserDisplayName(ctx context.Context, arg UpdateUserDisplayNameParams) (*User, error) {
+	row := q.db.QueryRowContext(ctx, updateUserDisplayName, arg.DisplayName, arg.ID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Issuer,
+		&i.Subject,
+		&i.DisplayName,
+		&i.CreatedAt,
+	)
+	return &i, err
+}

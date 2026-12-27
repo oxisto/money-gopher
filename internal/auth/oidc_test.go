@@ -13,6 +13,7 @@ import (
 
 	"github.com/MicahParks/jwkset"
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/oauth2"
 )
 
 // testProvider spins up a fake OIDC provider serving a discovery document
@@ -40,6 +41,7 @@ func newTestProvider(t *testing.T) *testProvider {
 			AuthorizationEndpoint: tp.server.URL + "/authorize",
 			TokenEndpoint:         tp.server.URL + "/token",
 			JWKSURI:               tp.server.URL + "/jwks",
+			UserinfoEndpoint:      tp.server.URL + "/userinfo",
 		}
 		_ = json.NewEncoder(w).Encode(disc)
 	})
@@ -63,6 +65,14 @@ func newTestProvider(t *testing.T) *testProvider {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(raw)
+	})
+
+	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer the-access-token" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"sub": "userid:1", "name": "Günter Banse"})
 	})
 
 	tp.server = httptest.NewServer(mux)
@@ -241,5 +251,40 @@ func TestNewOIDCHandler_IssuerMismatch(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected error for issuer mismatch, got nil")
+	}
+}
+
+func TestDisplayNameFrom(t *testing.T) {
+	tests := []struct {
+		name   string
+		claims map[string]any
+		want   string
+	}{
+		{"full name wins", map[string]any{"name": "Ada Lovelace", "email": "ada@example.com"}, "Ada Lovelace"},
+		{"tsidp token falls back to the email", map[string]any{"sub": "userid:1", "email": "ada@example.com", "user": "ada@example.com", "username": "ada"}, "ada@example.com"},
+		{"username as last resort", map[string]any{"username": "ada"}, "ada"},
+		{"nothing readable", map[string]any{"sub": "userid:1"}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := displayNameFrom(tt.claims); got != tt.want {
+				t.Errorf("displayNameFrom() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestOIDCHandler_FetchUserinfoName(t *testing.T) {
+	tp := newTestProvider(t)
+	ctx := context.Background()
+	h, err := NewOIDCHandler(ctx, nil, OIDCConfig{Issuer: tp.server.URL, ClientID: "moneyd", ClientSecret: "secret"})
+	if err != nil {
+		t.Fatalf("NewOIDCHandler() error = %v", err)
+	}
+	if got := h.fetchUserinfoName(ctx, &oauth2.Token{AccessToken: "the-access-token", TokenType: "Bearer"}); got != "Günter Banse" {
+		t.Errorf("fetchUserinfoName() = %q, want Günter Banse", got)
+	}
+	if got := h.fetchUserinfoName(ctx, &oauth2.Token{AccessToken: "wrong", TokenType: "Bearer"}); got != "" {
+		t.Errorf("fetchUserinfoName() with a bad token = %q, want empty", got)
 	}
 }
