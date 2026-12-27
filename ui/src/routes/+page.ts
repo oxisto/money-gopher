@@ -99,12 +99,19 @@ const ranges: Record<string, VariablesOf<typeof NetWorthHistory>['period']> = {
 	Max: 'ALL_TIME'
 };
 
-export const load: PageLoad = async ({ fetch, url }) => {
-	const param = url.searchParams.get('range') ?? 'YTD';
-	const range = param in ranges ? param : 'YTD';
+async function loadOverview(fetchFn: typeof fetch, range: string) {
 	const [dashboard, history] = await Promise.all([
-		query(Dashboard, {}, fetch),
-		query(NetWorthHistory, { period: ranges[range] }, fetch)
+		query(Dashboard, {}, fetchFn),
+		query(NetWorthHistory, { period: ranges[range] }, fetchFn)
 	]);
 	return { dashboard, history: history.netWorthHistory, range };
+}
+
+export type OverviewData = Awaited<ReturnType<typeof loadOverview>>;
+
+// Not awaited: the page renders at once and fills in (see Deferred).
+export const load: PageLoad = ({ fetch, url }) => {
+	const param = url.searchParams.get('range') ?? 'YTD';
+	const range = param in ranges ? param : 'YTD';
+	return { range, overview: loadOverview(fetch, range) };
 };
