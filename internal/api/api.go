@@ -4,7 +4,13 @@
 package api
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
 	"net/http"
+	"regexp"
+	"time"
 
 	"github.com/graph-gophers/graphql-go"
 	"github.com/graph-gophers/graphql-go/relay"
@@ -43,5 +49,59 @@ func NewSchema(db *persistence.DB, updater *quotes.Updater) *graphql.Schema {
 
 // NewHandler returns the HTTP handler serving the GraphQL API.
 func NewHandler(schema *graphql.Schema) http.Handler {
-	return withRequestLoaders(&relay.Handler{Schema: schema})
+	return withTiming(withRequestLoaders(&relay.Handler{Schema: schema}))
+}
+
+// operationName finds a request's operation name: the one it states, else
+// the name in its query text, else "anonymous".
+var operationNamePattern = regexp.MustCompile(`^\s*(?:query|mutation|subscription)\s+([_A-Za-z][_0-9A-Za-z]*)`)
+
+func operationName(body []byte) string {
+	var req struct {
+		Query         string `json:"query"`
+		OperationName string `json:"operationName"`
+	}
+	if json.Unmarshal(body, &req) != nil {
+		return "unparsable"
+	}
+	if req.OperationName != "" {
+		return req.OperationName
+	}
+	if m := operationNamePattern.FindStringSubmatch(req.Query); m != nil {
+		return m[1]
+	}
+	return "anonymous"
+}
+
+// countingWriter counts the bytes of a response.
+type countingWriter struct {
+	http.ResponseWriter
+	n int
+}
+
+func (w *countingWriter) Write(b []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(b)
+	w.n += n
+	return n, err
+}
+
+// withTiming logs every GraphQL request with its operation name, duration
+// and response size: on lightsql every statement has a fixed cost, so which
+// page is slow on which machine is only visible from the server.
+func withTiming(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
+		if err != nil {
+			http.Error(w, "could not read request", http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		start := time.Now()
+		cw := &countingWriter{ResponseWriter: w}
+		next.ServeHTTP(cw, r)
+		slog.Info("graphql",
+			"op", operationName(body),
+			"ms", time.Since(start).Milliseconds(),
+			"bytes", cw.n)
+	})
 }

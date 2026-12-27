@@ -394,3 +394,24 @@ func TestUpdatePortfolio_SettlementAccount(t *testing.T) {
 		updatePortfolio(id: $id, input: { cashAccountID: $acct }) { id }
 	}`, map[string]any{"id": portfolio, "acct": giro})
 }
+
+func TestOperationName(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"stated name wins", `{"query":"query A { version }","operationName":"B"}`, "B"},
+		{"name from the query", `{"query":"\n  query CashAccountDetail($id: ID!) { version }"}`, "CashAccountDetail"},
+		{"mutation", `{"query":"mutation SwitchPerson { version }"}`, "SwitchPerson"},
+		{"anonymous", `{"query":"{ version }"}`, "anonymous"},
+		{"not json", `nope`, "unparsable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := operationName([]byte(tt.body)); got != tt.want {
+				t.Errorf("operationName() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
