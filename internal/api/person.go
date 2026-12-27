@@ -64,11 +64,35 @@ func (r *RootResolver) CreatePerson(ctx context.Context, args struct{ DisplayNam
 	return &PersonResolver{db: r.db, person: person}, nil
 }
 
+// requirePersonAccess refuses unless the signed-in user has access to the
+// person: only someone who sees a person may rename it or decide who else
+// sees it.
+func (r *RootResolver) requirePersonAccess(ctx context.Context, personID graphql.ID) error {
+	user, err := auth.UserFromContext(ctx)
+	if err != nil {
+		return err
+	}
+	count, err := r.db.CheckPersonAccess(ctx, persistence.CheckPersonAccessParams{
+		UserID:   user.ID,
+		PersonID: string(personID),
+	})
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return fmt.Errorf("person %q not found or not accessible", personID)
+	}
+	return nil
+}
+
 // UpdatePerson resolves Mutation.updatePerson.
 func (r *RootResolver) UpdatePerson(ctx context.Context, args struct {
 	ID          graphql.ID
 	DisplayName string
 }) (*PersonResolver, error) {
+	if err := r.requirePersonAccess(ctx, args.ID); err != nil {
+		return nil, err
+	}
 	person, err := r.db.UpdatePersonDisplayName(ctx, persistence.UpdatePersonDisplayNameParams{
 		ID:          string(args.ID),
 		DisplayName: args.DisplayName,
@@ -84,6 +108,9 @@ func (r *RootResolver) GrantPersonAccess(ctx context.Context, args struct {
 	PersonID graphql.ID
 	UserID   graphql.ID
 }) (*PersonResolver, error) {
+	if err := r.requirePersonAccess(ctx, args.PersonID); err != nil {
+		return nil, err
+	}
 	if err := r.db.GrantPersonAccess(ctx, persistence.GrantPersonAccessParams{
 		UserID:   string(args.UserID),
 		PersonID: string(args.PersonID),
@@ -104,6 +131,9 @@ func (r *RootResolver) RevokePersonAccess(ctx context.Context, args struct {
 	PersonID graphql.ID
 	UserID   graphql.ID
 }) (*PersonResolver, error) {
+	if err := r.requirePersonAccess(ctx, args.PersonID); err != nil {
+		return nil, err
+	}
 	count, err := r.db.CountPersonAccess(ctx, string(args.PersonID))
 	if err != nil {
 		return nil, err
