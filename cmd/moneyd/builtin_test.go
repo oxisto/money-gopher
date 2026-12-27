@@ -142,3 +142,16 @@ func TestLocalURL(t *testing.T) {
 		}
 	}
 }
+
+func TestSecret(t *testing.T) {
+	t.Setenv("MONEYD_TEST_SECRET", "from-env")
+	if got := secret("", "MONEYD_TEST_SECRET"); got != "from-env" {
+		t.Errorf("secret() without a flag = %q, want from-env", got)
+	}
+	if got := secret("from-flag", "MONEYD_TEST_SECRET"); got != "from-flag" {
+		t.Errorf("secret() with a flag = %q, want from-flag", got)
+	}
+	if got := secret("", "MONEYD_TEST_UNSET"); got != "" {
+		t.Errorf("secret() with neither = %q, want empty", got)
+	}
+}
