@@ -15,8 +15,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"syscall"
 	"strings"
+	"syscall"
 	"time"
 
 	oauth2go "github.com/oxisto/oauth2go"
@@ -41,10 +41,10 @@ var (
 	quoteInterval    = flag.Duration("quote-interval", time.Hour, "how often to refresh quotes; 0 disables the background refresh")
 	authMode         = flag.String("auth", "dev", `authentication mode: "dev" (fixed dev user), "builtin" (embedded auth server), or "oidc"`)
 	builtinUser      = flag.String("auth-user", "admin", "username for the embedded auth server (--auth=builtin)")
-	builtinPassword  = flag.String("auth-password", "", "password for the embedded auth server (--auth=builtin, required)")
+	builtinPassword  = flag.String("auth-password", "", "password for the embedded auth server (--auth=builtin, required); prefer $MONEYD_AUTH_PASSWORD, a flag shows in the process list")
 	oidcIssuer       = flag.String("oidc-issuer", "", "OIDC issuer URL (required when --auth=oidc)")
 	oidcClientID     = flag.String("oidc-client-id", "", "OIDC client ID")
-	oidcClientSecret = flag.String("oidc-client-secret", "", "OIDC client secret")
+	oidcClientSecret = flag.String("oidc-client-secret", "", "OIDC client secret; prefer $MONEYD_OIDC_CLIENT_SECRET, a flag shows in the process list")
 )
 
 func main() {
@@ -103,10 +103,11 @@ func run(addr string, dbPath string, quoteInterval time.Duration) error {
 
 	switch *authMode {
 	case "builtin":
-		if *builtinPassword == "" {
-			return fmt.Errorf("--auth-password is required when --auth=builtin")
+		password := secret(*builtinPassword, "MONEYD_AUTH_PASSWORD")
+		if password == "" {
+			return fmt.Errorf("--auth-password or $MONEYD_AUTH_PASSWORD is required when --auth=builtin")
 		}
-		mountBuiltinAuth(mux, db, *publicURL, localURL(addr), *builtinUser, *builtinPassword)
+		mountBuiltinAuth(mux, db, *publicURL, localURL(addr), *builtinUser, password)
 
 		protect = func(h http.Handler) http.Handler {
 			return auth.SessionMiddleware(db, h)
@@ -121,7 +122,7 @@ func run(addr string, dbPath string, quoteInterval time.Duration) error {
 		oidcHandler, err := auth.NewOIDCHandler(context.Background(), db, auth.OIDCConfig{
 			Issuer:       *oidcIssuer,
 			ClientID:     *oidcClientID,
-			ClientSecret: *oidcClientSecret,
+			ClientSecret: secret(*oidcClientSecret, "MONEYD_OIDC_CLIENT_SECRET"),
 			RedirectURL:  redirectURL,
 		})
 		if err != nil {
@@ -461,4 +462,14 @@ func copySQLiteTable(ctx context.Context, src, dst *sql.DB, table string) (int, 
 	}
 
 	return n, rows.Err()
+}
+
+// secret returns a secret given as a flag, else from the environment. The
+// environment is the place for it: a command-line argument can be read by
+// anyone who may list the processes on the machine.
+func secret(flagValue, env string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	return os.Getenv(env)
 }

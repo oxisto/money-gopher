@@ -60,11 +60,12 @@ spec:
             - -public-url=https://money.internal.aybaze.com
             - -oidc-issuer=https://idp.sapsucker-pride.ts.net
             - -oidc-client-id=$(OIDC_CLIENT_ID)
-            - -oidc-client-secret=$(OIDC_CLIENT_SECRET)
           env:
             - name: OIDC_CLIENT_ID
               valueFrom: { secretKeyRef: { name: moneyd-oidc, key: client_id } }
-            - name: OIDC_CLIENT_SECRET
+            # The secret stays in the environment: as an argument it would
+            # show in every process list on the node.
+            - name: MONEYD_OIDC_CLIENT_SECRET
               valueFrom: { secretKeyRef: { name: moneyd-oidc, key: client_secret } }
           ports:
             - name: http
