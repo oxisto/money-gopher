@@ -413,3 +413,61 @@ func TestImportLBSBundle(t *testing.T) {
 		t.Errorf("Giro = %v, want balance 150000 and ledger -72500", g)
 	}
 }
+
+// An imported history holds securities sold long ago that the books have
+// never seen: confirming creates each once, from its ISIN and name.
+func TestImportCreatesUnknownSecurity(t *testing.T) {
+	db, err := persistence.OpenDB(":memory:")
+	if err != nil {
+		t.Fatalf("OpenDB: %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+	user, person, err := auth.EnsureDevUser(context.Background(), db)
+	if err != nil {
+		t.Fatalf("EnsureDevUser: %v", err)
+	}
+	ctx := auth.WithPerson(auth.WithUser(context.Background(), user), person)
+	schema := NewSchema(db, &quotes.Updater{DB: db, Registry: quotes.NewRegistry()})
+
+	accountID := exec(t, schema, ctx, `mutation { createCashAccount(input: { displayName: "Extra", currency: "EUR" }) { id } }`, nil)["createCashAccount"].(map[string]any)["id"].(string)
+	portfolioID := exec(t, schema, ctx, `mutation ($a: ID!) { createPortfolio(input: { displayName: "Depot", cashAccountID: $a }) { id } }`, map[string]any{"a": accountID})["createPortfolio"].(map[string]any)["id"].(string)
+
+	csv := "Date,Type,Security,ISIN,Units,Price,Fees,Taxes,CashDelta,Currency\n" +
+		"2016-03-01,DEPOSIT_CASH,,,,,0,0,1000.00,EUR\n" +
+		"2016-03-02,BUY,Basf SE,DE000BASF111,5,70.00,4.90,0,-354.90,EUR\n" +
+		"2017-05-02,BUY,Basf SE,DE000BASF111,2,85.00,4.90,0,-174.90,EUR\n"
+	svc := importer.NewService(db)
+	doc, err := svc.Upload(ctx, person.ID, "history.csv", "text/csv", []byte(csv))
+	if err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	if err := svc.Process(ctx, doc.ID, person.ID); err != nil {
+		t.Fatalf("Process: %v", err)
+	}
+
+	data := exec(t, schema, ctx, `mutation ($doc: ID!, $p: ID!, $a: ID!) {
+		confirmImport(documentID: $doc, input: { portfolioID: $p, cashAccountID: $a, transactions: [] }) { type asset { id displayName identifiers { kind value } } }
+	}`, map[string]any{"doc": doc.ID, "p": portfolioID, "a": accountID})
+	created := data["confirmImport"].([]any)
+	if len(created) != 3 {
+		t.Fatalf("confirmed %d transactions, want 3", len(created))
+	}
+	var ids []string
+	for _, c := range created {
+		tx := c.(map[string]any)
+		if tx["type"] != "BUY" {
+			continue
+		}
+		asset := tx["asset"].(map[string]any)
+		ids = append(ids, asset["id"].(string))
+		if asset["displayName"] != "Basf SE" {
+			t.Errorf("created security named %v, want Basf SE", asset["displayName"])
+		}
+	}
+	if len(ids) != 2 || ids[0] != ids[1] {
+		t.Errorf("both purchases should share one created security, got %v", ids)
+	}
+	if n := len(exec(t, schema, ctx, `{ securities { id } }`, nil)["securities"].([]any)); n != 1 {
+		t.Errorf("securities after the import = %d, want 1", n)
+	}
+}

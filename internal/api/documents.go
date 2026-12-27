@@ -143,6 +143,10 @@ func (r *RootResolver) ConfirmImport(ctx context.Context, args struct {
 		return nil, err
 	}
 
+	if err := r.createUnknownSecurities(ctx, person, staged, args.Input.Transactions); err != nil {
+		return nil, err
+	}
+
 	// Everything from here on commits together. Without this, a failure
 	// partway through left some transactions committed while the document
 	// stayed STAGED. The resolvers keep r.db, not q: they outlive the
@@ -837,4 +841,53 @@ func (r *StagedTransactionResolver) Asset(ctx context.Context) (*AssetResolver, 
 		return nil, err
 	}
 	return &AssetResolver{db: r.db, security: security}, nil
+}
+
+// createUnknownSecurities creates the securities an import names by ISIN
+// that the books have never seen, such as positions sold long ago in an
+// imported history, each once, from the row's ISIN and name, as createAsset
+// would with those two fields. It runs before the import itself, which
+// then finds them by ISIN like any other: the import checks a row's
+// security outside its own transaction. A row whose security the review
+// chose, or that is left out, creates nothing.
+func (r *RootResolver) createUnknownSecurities(ctx context.Context, person *persistence.Person, staged []*persistence.StagedTransaction, overrides []StagedTransactionConfirmInput) error {
+	chosen := map[string]bool{}
+	for _, ov := range overrides {
+		if ov.AssetID != nil || (ov.Skip != nil && *ov.Skip) {
+			chosen[string(ov.ID)] = true
+		}
+	}
+	done := map[string]bool{}
+	for _, stx := range staged {
+		isin := strings.ToUpper(strings.TrimSpace(stx.Isin.String))
+		name := strings.TrimSpace(stx.SecurityHint.String)
+		if stx.SecurityID.Valid || isin == "" || name == "" || chosen[stx.ID] || done[isin] {
+			continue
+		}
+		done[isin] = true
+		_, err := r.db.FindSecurityByIdentifierVisibleTo(ctx, persistence.FindSecurityByIdentifierVisibleToParams{
+			Kind:     "ISIN",
+			Value:    isin,
+			PersonID: ownedBy(person),
+		})
+		if err == nil {
+			continue
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		err = r.db.Tx(ctx, func(q *persistence.Queries) error {
+			security, err := q.CreateSecurity(ctx, persistence.CreateSecurityParams{
+				ID:          uuid.NewString(),
+				DisplayName: name,
+			})
+			if err != nil {
+				return err
+			}
+			return createIdentifiers(ctx, q, security.ID, []AssetIdentifierInput{{Kind: "ISIN", Value: isin}})
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
