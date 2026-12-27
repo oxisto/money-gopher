@@ -240,3 +240,11 @@ WHERE
     documents.person_id = ?
 ORDER BY
     transactions.time;
+
+-- name: ListDocumentedTransactionIDs :many
+-- The transactions that have at least one document, for marking which
+-- movements a statement or note confirms.
+SELECT DISTINCT
+    transaction_id
+FROM
+    transaction_documents;
