@@ -166,6 +166,25 @@ type DivvyDiaryPortfolio {
   name: String!
 }
 
+"""
+AnnouncedDividend is a dividend DivvyDiary reports for a security the
+active person held at its ex-date.
+"""
+type AnnouncedDividend {
+  asset: Asset!
+  exDate: Time!
+  payDate: Time!
+  "Per share, before tax, in perShareCurrency, as an exact decimal."
+  perShare: Decimal!
+  perShareCurrency: String!
+  "Units held just before the ex-date."
+  units: Float!
+  "Units times the dividend per share, before tax, in the person's currency."
+  amount: Money!
+  "Whether a dividend of the security is booked within ten days of the pay date."
+  booked: Boolean!
+}
+
 "What one upload to DivvyDiary sent."
 type DivvyDiarySync {
   "Securities with an ISIN, held now or traded before."
@@ -970,6 +989,12 @@ type Query {
   recentTransactions(limit: Int!): [Transaction!]!
   "The active person's DivvyDiary connection."
   divvyDiary: DivvyDiary!
+  """
+  Dividends paid within [from, to) on what the active person held at each
+  ex-date, as DivvyDiary reports them; refreshed daily for persons with a
+  DivvyDiary key.
+  """
+  announcedDividends(from: Time!, to: Time!): [AnnouncedDividend!]!
   "All documents uploaded by the current user, optionally filtered by state."
   documents(state: DocumentState): [Document!]!
   """

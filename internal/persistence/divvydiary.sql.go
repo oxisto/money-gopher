@@ -38,6 +38,84 @@ func (q *Queries) GetDivvyDiaryKey(ctx context.Context, personID string) (string
 	return api_key, err
 }
 
+const listDividendAnnouncements = `-- name: ListDividendAnnouncements :many
+SELECT
+    security_id, ex_date, pay_date, amount, currency, fetched_at
+FROM
+    dividend_announcements
+WHERE
+    security_id = ?
+ORDER BY
+    ex_date
+`
+
+func (q *Queries) ListDividendAnnouncements(ctx context.Context, securityID string) ([]*DividendAnnouncement, error) {
+	rows, err := q.db.QueryContext(ctx, listDividendAnnouncements, securityID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*DividendAnnouncement
+	for rows.Next() {
+		var i DividendAnnouncement
+		if err := rows.Scan(
+			&i.SecurityID,
+			&i.ExDate,
+			&i.PayDate,
+			&i.Amount,
+			&i.Currency,
+			&i.FetchedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDivvyDiaryKeys = `-- name: ListDivvyDiaryKeys :many
+SELECT
+    person_id,
+    api_key
+FROM
+    divvydiary_keys
+`
+
+type ListDivvyDiaryKeysRow struct {
+	PersonID string
+	ApiKey   string
+}
+
+// Every person with a key: the dividend refresh asks with each one's key.
+func (q *Queries) ListDivvyDiaryKeys(ctx context.Context) ([]*ListDivvyDiaryKeysRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDivvyDiaryKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListDivvyDiaryKeysRow
+	for rows.Next() {
+		var i ListDivvyDiaryKeysRow
+		if err := rows.Scan(&i.PersonID, &i.ApiKey); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setDivvyDiaryKey = `-- name: SetDivvyDiaryKey :exec
 INSERT INTO
     divvydiary_keys (person_id, api_key, created_at)
@@ -88,4 +166,37 @@ func (q *Queries) SetPortfolioDivvyDiary(ctx context.Context, arg SetPortfolioDi
 		&i.DivvydiaryPortfolioID,
 	)
 	return &i, err
+}
+
+const upsertDividendAnnouncement = `-- name: UpsertDividendAnnouncement :exec
+INSERT INTO
+    dividend_announcements (security_id, ex_date, pay_date, amount, currency, fetched_at)
+VALUES
+    (?, ?, ?, ?, ?, ?) ON CONFLICT (security_id, ex_date) DO UPDATE
+SET
+    pay_date = excluded.pay_date,
+    amount = excluded.amount,
+    currency = excluded.currency,
+    fetched_at = excluded.fetched_at
+`
+
+type UpsertDividendAnnouncementParams struct {
+	SecurityID string
+	ExDate     time.Time
+	PayDate    time.Time
+	Amount     Decimal
+	Currency   string
+	FetchedAt  time.Time
+}
+
+func (q *Queries) UpsertDividendAnnouncement(ctx context.Context, arg UpsertDividendAnnouncementParams) error {
+	_, err := q.db.ExecContext(ctx, upsertDividendAnnouncement,
+		arg.SecurityID,
+		arg.ExDate,
+		arg.PayDate,
+		arg.Amount,
+		arg.Currency,
+		arg.FetchedAt,
+	)
+	return err
 }

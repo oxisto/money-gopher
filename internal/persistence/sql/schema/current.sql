@@ -281,3 +281,13 @@ CREATE TABLE sessions (
     expires_at TIMESTAMP NOT NULL,
     person_id  TEXT REFERENCES persons(id) ON DELETE SET NULL
 );
+
+CREATE TABLE dividend_announcements (
+    security_id TEXT          NOT NULL REFERENCES securities(id) ON DELETE CASCADE,
+    ex_date     TIMESTAMP     NOT NULL,
+    pay_date    TIMESTAMP     NOT NULL,
+    amount      DECIMAL(19,4) NOT NULL,
+    currency    TEXT          NOT NULL,
+    fetched_at  TIMESTAMP     NOT NULL,
+    PRIMARY KEY (security_id, ex_date)
+);

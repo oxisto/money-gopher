@@ -27,3 +27,32 @@ SET
 WHERE
     id = ?
     AND person_id = ? RETURNING *;
+
+-- name: ListDivvyDiaryKeys :many
+-- Every person with a key: the dividend refresh asks with each one's key.
+SELECT
+    person_id,
+    api_key
+FROM
+    divvydiary_keys;
+
+-- name: UpsertDividendAnnouncement :exec
+INSERT INTO
+    dividend_announcements (security_id, ex_date, pay_date, amount, currency, fetched_at)
+VALUES
+    (?, ?, ?, ?, ?, ?) ON CONFLICT (security_id, ex_date) DO UPDATE
+SET
+    pay_date = excluded.pay_date,
+    amount = excluded.amount,
+    currency = excluded.currency,
+    fetched_at = excluded.fetched_at;
+
+-- name: ListDividendAnnouncements :many
+SELECT
+    *
+FROM
+    dividend_announcements
+WHERE
+    security_id = ?
+ORDER BY
+    ex_date;
