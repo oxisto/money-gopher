@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -197,6 +199,59 @@ func (r *RootResolver) Transaction(ctx context.Context, args struct{ ID graphql.
 	}
 
 	return &TransactionResolver{db: r.db, transaction: transaction}, nil
+}
+
+// RecentTransactions resolves Query.recentTransactions. Each account and
+// depot is read through its index, so this costs one short lookup per
+// account instead of sending every transaction to the browser to pick the
+// newest few there.
+func (r *RootResolver) RecentTransactions(ctx context.Context, args struct{ Limit int32 }) ([]*TransactionResolver, error) {
+	person, err := auth.PersonFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit := int(min(max(args.Limit, 0), 100))
+
+	seen := map[string]*persistence.Transaction{}
+	accounts, err := r.db.ListCashAccounts(ctx, person.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range accounts {
+		txs, err := r.db.ListTransactionsByCashAccount(ctx, sql.NullString{String: a.ID, Valid: true})
+		if err != nil {
+			return nil, err
+		}
+		for _, tx := range txs {
+			seen[tx.ID] = tx
+		}
+	}
+	portfolios, err := r.db.ListPortfolios(ctx, person.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range portfolios {
+		txs, err := r.db.ListTransactionsByPortfolio(ctx, sql.NullString{String: p.ID, Valid: true})
+		if err != nil {
+			return nil, err
+		}
+		for _, tx := range txs {
+			seen[tx.ID] = tx
+		}
+	}
+
+	all := slices.Collect(maps.Values(seen))
+	slices.SortFunc(all, func(a, b *persistence.Transaction) int {
+		if c := b.Time.Compare(a.Time); c != 0 {
+			return c
+		}
+		return strings.Compare(b.ID, a.ID)
+	})
+	out := make([]*TransactionResolver, 0, min(limit, len(all)))
+	for _, tx := range all[:min(limit, len(all))] {
+		out = append(out, &TransactionResolver{db: r.db, transaction: tx})
+	}
+	return out, nil
 }
 
 // CreateTransactionInput is the input for Mutation.createTransaction.

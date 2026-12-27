@@ -38,7 +38,6 @@ const Dashboard = graphql(`
 					marketValue { amount currency }
 				}
 			}
-			transactions { ...OverviewTransaction }
 		}
 		cashAccounts {
 			id
@@ -47,8 +46,8 @@ const Dashboard = graphql(`
 			estimated
 			currency
 			balance { amount currency }
-			transactions { ...OverviewTransaction }
 		}
+		recentTransactions(limit: 6) { ...OverviewTransaction }
 		realizedGains {
 			dividends { amount currency }
 			interest { amount currency }

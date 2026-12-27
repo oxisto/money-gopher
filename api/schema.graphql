@@ -936,6 +936,12 @@ type Query {
   "A shared security, or one of the active person's own assets."
   asset(id: ID!): Asset
   transaction(id: ID!): Transaction
+  """
+  The active person's latest transactions across their cash accounts and
+  depots, newest first; a transaction on both a depot and its account
+  counts once. limit is capped at 100.
+  """
+  recentTransactions(limit: Int!): [Transaction!]!
   "All documents uploaded by the current user, optionally filtered by state."
   documents(state: DocumentState): [Document!]!
   """

@@ -189,19 +189,13 @@
 		};
 	});
 
-	const recent = $derived.by(() => {
-		const seen = new Map<string, (typeof portfolios)[number]['transactions'][number]>();
-		for (const p of portfolios) for (const t of p.transactions) seen.set(t.id, t);
-		for (const a of cashAccounts) for (const t of a.transactions) seen.set(t.id, t);
-		return [...seen.values()]
-			.sort((a, b) => b.time.getTime() - a.time.getTime())
-			.slice(0, 6)
-			.map((t) => ({
-				...t,
-				...describeTransaction(t),
-				account: t.portfolio?.displayName ?? t.cashAccount?.displayName ?? ''
-			}));
-	});
+	const recent = $derived(
+		d.recentTransactions.map((t) => ({
+			...t,
+			...describeTransaction(t),
+			account: t.portfolio?.displayName ?? t.cashAccount?.displayName ?? ''
+		}))
+	);
 
 	const inbox = $derived(
 		d.documents.slice(0, 3).map((doc) => {
