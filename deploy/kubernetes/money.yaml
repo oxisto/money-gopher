@@ -1,0 +1,148 @@
+# Money Gopher on the aybaze k3s cluster, reachable only in the tailnet as
+# https://money.internal.aybaze.com. Logins go through tsidp, Tailscale's
+# OIDC provider, so the family signs in with their Tailscale identity.
+#
+# Cluster-wide pieces this relies on, set up once: Traefik's "internal"
+# entrypoint published into the tailnet, the letsencrypt-dns ClusterIssuer
+# for *.internal.aybaze.com, and a CoreDNS rewrite of tsidp's name to the
+# egress proxy below. The secret money/moneyd-oidc holds the OIDC client
+# (client_id, client_secret).
+#
+# Applied by hand when it changes:
+#   TAG=0.4.4 envsubst '$TAG' < money.yaml | kubectl apply -f -
+# Releases only change the image (the deploy job in release.yml, with the
+# rights in deployer.yaml).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: money
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: moneyd-data
+  namespace: money
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: moneyd
+  namespace: money
+spec:
+  replicas: 1
+  # lightsql allows one process per data directory: the old pod has to stop,
+  # and close the database, before the new one starts.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: moneyd
+  template:
+    metadata:
+      labels:
+        app: moneyd
+    spec:
+      securityContext:
+        fsGroup: 1000
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: moneyd
+          image: ghcr.io/oxisto/money-gopher:$TAG
+          args:
+            - -addr=:8080
+            - -db=/data/moneyd-data
+            - -auth=oidc
+            - -public-url=https://money.internal.aybaze.com
+            - -oidc-issuer=https://idp.sapsucker-pride.ts.net
+            - -oidc-client-id=$(OIDC_CLIENT_ID)
+            - -oidc-client-secret=$(OIDC_CLIENT_SECRET)
+          env:
+            - name: OIDC_CLIENT_ID
+              valueFrom: { secretKeyRef: { name: moneyd-oidc, key: client_id } }
+            - name: OIDC_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: moneyd-oidc, key: client_secret } }
+          ports:
+            - name: http
+              containerPort: 8080
+          volumeMounts:
+            - { name: data, mountPath: /data }
+          readinessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 1Gi }
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: moneyd-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: moneyd
+  namespace: money
+spec:
+  selector:
+    app: moneyd
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: money-internal
+  namespace: money
+spec:
+  secretName: money-internal-tls
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt-dns
+  dnsNames:
+    - money.internal.aybaze.com
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: moneyd
+  namespace: money
+  annotations:
+    # Only the entrypoint published into the tailnet, never the public one.
+    traefik.ingress.kubernetes.io/router.entrypoints: internal
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: money.internal.aybaze.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: moneyd
+                port:
+                  name: http
+  tls:
+    - hosts: [money.internal.aybaze.com]
+      secretName: money-internal-tls
+---
+# Lets moneyd reach tsidp in the tailnet to verify logins: the operator runs
+# a proxy for this Service and points it there.
+apiVersion: v1
+kind: Service
+metadata:
+  name: idp
+  namespace: money
+  annotations:
+    tailscale.com/tailnet-fqdn: idp.sapsucker-pride.ts.net
+spec:
+  type: ExternalName
+  externalName: placeholder
