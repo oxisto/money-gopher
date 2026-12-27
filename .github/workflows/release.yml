@@ -41,3 +41,31 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Rolls the new image out on the aybaze cluster. The job joins the tailnet
+  # as tag:ci-money through GitHub's OIDC token -- no stored secret -- and
+  # reaches only the cluster's API proxy, which maps it to the group
+  # money-ci: allowed to update this one deployment and nothing else.
+  deploy:
+    needs: push_to_registries
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://money.internal.aybaze.com
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Join the tailnet
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci-money
+      - name: Roll out
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          tailscale configure kubeconfig aybaze-k8s
+          kubectl -n money set image deployment/moneyd moneyd=ghcr.io/oxisto/money-gopher:${VERSION#v}
+          kubectl -n money rollout status deployment/moneyd --timeout=300s

@@ -1,0 +1,33 @@
+# What the release workflow may do in the cluster: change the image of
+# Money Gopher's deployment and watch the rollout. Tailscale maps the
+# workflow's tailnet identity (tag:ci-money) to the group money-ci.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deployer
+  namespace: money
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [moneyd]
+    verbs: [get, patch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: money-deployers
+  namespace: money
+subjects:
+  - kind: Group
+    name: money-ci
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: deployer
+  apiGroup: rbac.authorization.k8s.io
