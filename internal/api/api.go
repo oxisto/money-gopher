@@ -29,6 +29,17 @@ var Version = "dev"
 type RootResolver struct {
 	db     *persistence.DB
 	quotes *quotes.Updater
+	// divvyDiaryURL is DivvyDiary's API, overridable for tests.
+	divvyDiaryURL string
+}
+
+// Option adjusts the schema's resolvers.
+type Option func(*RootResolver)
+
+// WithDivvyDiaryURL points the DivvyDiary integration at another server,
+// a fake in tests.
+func WithDivvyDiaryURL(url string) Option {
+	return func(r *RootResolver) { r.divvyDiaryURL = url }
 }
 
 // Version resolves Query.version.
@@ -39,10 +50,14 @@ func (r *RootResolver) Version() string {
 // NewSchema parses the embedded schema and binds it to the root resolver. It
 // panics if the resolvers do not match the schema, which is exercised by
 // tests, so a mismatch cannot reach a release.
-func NewSchema(db *persistence.DB, updater *quotes.Updater) *graphql.Schema {
+func NewSchema(db *persistence.DB, updater *quotes.Updater, opts ...Option) *graphql.Schema {
+	root := &RootResolver{db: db, quotes: updater}
+	for _, opt := range opts {
+		opt(root)
+	}
 	return graphql.MustParseSchema(
 		api.Schema,
-		&RootResolver{db: db, quotes: updater},
+		root,
 		graphql.UseFieldResolvers(),
 	)
 }

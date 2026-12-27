@@ -38,6 +38,11 @@
 	const footer = [
 		{ href: '/securities', label: 'Securities', icon: 'M4 7h16M4 12h16M4 17h10' },
 		{
+			href: '/settings/divvydiary',
+			label: 'DivvyDiary',
+			icon: 'M12 3v18M7 8h7.5a3 3 0 0 1 0 6H9.5a3 3 0 0 0 0 6H17'
+		},
+		{
 			href: '/settings/people',
 			label: 'People & access',
 			icon: 'M9 11a4 4 0 1 0 0-8a4 4 0 0 0 0 8M3 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7M21 21v-1a6 6 0 0 0-3-5.2'

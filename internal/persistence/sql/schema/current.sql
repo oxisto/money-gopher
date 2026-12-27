@@ -62,7 +62,15 @@ CREATE TABLE portfolios (
     person_id         TEXT     NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
     -- 'ASSETS' marks the person's "Other assets" portfolio that personal
     -- assets are booked into; NULL for a brokerage portfolio. Migration 0012.
-    purpose         TEXT
+    purpose         TEXT,
+    -- The DivvyDiary portfolio the depot is uploaded to. Migration 0023.
+    divvydiary_portfolio_id INTEGER
+);
+
+CREATE TABLE divvydiary_keys (
+    person_id  TEXT      PRIMARY KEY REFERENCES persons(id) ON DELETE CASCADE,
+    api_key    TEXT      NOT NULL,
+    created_at TIMESTAMP NOT NULL
 );
 
 -- The API calls these assets (a security is one kind); the table keeps its
