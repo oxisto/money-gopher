@@ -165,10 +165,13 @@ func transactionDocuments(ctx context.Context, db *persistence.DB, tx *persisten
 		}
 		return out, nil
 	}
+	// The rows of a list resolve in parallel: the lock is held across the
+	// load, or every row that asks before the first load lands runs the
+	// same query again.
 	account := tx.CashAccountID.String
 	l.mu.Lock()
+	defer l.mu.Unlock()
 	byTx, ok := l.docs[account]
-	l.mu.Unlock()
 	if !ok {
 		rows, err := db.ListTransactionDocumentsByCashAccount(ctx, tx.CashAccountID)
 		if err != nil {
@@ -178,9 +181,7 @@ func transactionDocuments(ctx context.Context, db *persistence.DB, tx *persisten
 		for _, r := range rows {
 			byTx[r.TransactionID] = append(byTx[r.TransactionID], lightDocument(r.ID, r.Filename, r.ContentType, r.State, r.DetectedBank, r.Error, r.SettlementIban, r.TransactionDate, r.CreatedAt, r.PersonID, r.ContentHash))
 		}
-		l.mu.Lock()
 		l.docs[account] = byTx
-		l.mu.Unlock()
 	}
 	return byTx[tx.ID], nil
 }
