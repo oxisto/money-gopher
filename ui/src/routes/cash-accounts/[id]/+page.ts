@@ -32,5 +32,13 @@ const CashAccountDetail = graphql(
 	[ActivityTransaction, ScheduleFields]
 );
 
-export const load: PageLoad = async ({ fetch, params }) =>
-	query(CashAccountDetail, { id: params.id }, fetch);
+const loadCashAccount = (fetchFn: typeof fetch, id: string) =>
+	query(CashAccountDetail, { id }, fetchFn);
+
+export type CashAccountData = Awaited<ReturnType<typeof loadCashAccount>>;
+
+// Not awaited: the page renders at once and fills in (see Deferred).
+export const load: PageLoad = ({ fetch, params }) => ({
+	id: params.id,
+	account: loadCashAccount(fetch, params.id)
+});

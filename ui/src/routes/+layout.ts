@@ -6,8 +6,10 @@ import type { LayoutLoad } from './$types';
 export const ssr = false;
 export const prerender = false;
 
-export const load: LayoutLoad = async ({ fetch, url }) => {
-	// /login has no session to load anything with.
-	if (url.pathname === '/login') return { shell: null };
+export const load: LayoutLoad = async ({ fetch, url, untrack }) => {
+	// /login has no session to load anything with. Untracked: reading the
+	// path would make SvelteKit rerun this load, and wait for it, on every
+	// click; the sidebar only needs reloading after a change (refreshAll).
+	if (untrack(() => url.pathname) === '/login') return { shell: null };
 	return { shell: await query(LayoutQuery, {}, fetch) };
 };
