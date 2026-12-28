@@ -2,23 +2,23 @@
 SELECT
     api_key
 FROM
-    divvydiary_keys
+    divvydiary_user_keys
 WHERE
-    person_id = ?;
+    user_id = ?;
 
 -- name: SetDivvyDiaryKey :exec
 INSERT INTO
-    divvydiary_keys (person_id, api_key, created_at)
+    divvydiary_user_keys (user_id, api_key, created_at)
 VALUES
-    (?, ?, ?) ON CONFLICT (person_id) DO UPDATE
+    (?, ?, ?) ON CONFLICT (user_id) DO UPDATE
 SET
     api_key = excluded.api_key,
     created_at = excluded.created_at;
 
 -- name: DeleteDivvyDiaryKey :exec
-DELETE FROM divvydiary_keys
+DELETE FROM divvydiary_user_keys
 WHERE
-    person_id = ?;
+    user_id = ?;
 
 -- name: SetPortfolioDivvyDiary :one
 UPDATE portfolios
@@ -29,12 +29,12 @@ WHERE
     AND person_id = ? RETURNING *;
 
 -- name: ListDivvyDiaryKeys :many
--- Every person with a key: the dividend refresh asks with each one's key.
+-- Every login with a key: the refresh reads each one's tax setting.
 SELECT
-    person_id,
+    user_id,
     api_key
 FROM
-    divvydiary_keys;
+    divvydiary_user_keys;
 
 -- name: UpsertDividendAnnouncement :exec
 INSERT INTO
@@ -60,16 +60,16 @@ ORDER BY
     ex_date;
 
 -- name: SetDivvyDiaryTaxRate :exec
-UPDATE divvydiary_keys
+UPDATE divvydiary_user_keys
 SET
     tax_rate = ?
 WHERE
-    person_id = ?;
+    user_id = ?;
 
 -- name: GetDivvyDiaryTaxRate :one
 SELECT
     tax_rate
 FROM
-    divvydiary_keys
+    divvydiary_user_keys
 WHERE
-    person_id = ?;
+    user_id = ?;

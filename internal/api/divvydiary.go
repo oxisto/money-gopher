@@ -18,10 +18,15 @@ import (
 	"github.com/oxisto/money-gopher/internal/persistence"
 )
 
-// divvyDiary returns a DivvyDiary client for a person, or nil when they
-// have stored no key.
-func (r *RootResolver) divvyDiary(ctx context.Context, personID string) (*divvydiary.Client, error) {
-	key, err := r.db.GetDivvyDiaryKey(ctx, personID)
+// divvyDiary returns a DivvyDiary client with the signed-in login's key,
+// or nil when it has stored none. The key belongs to the login, not to a
+// person: one DivvyDiary account serves every person the login may see.
+func (r *RootResolver) divvyDiary(ctx context.Context) (*divvydiary.Client, error) {
+	user, err := auth.UserFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	key, err := r.db.GetDivvyDiaryKey(ctx, user.ID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	} else if err != nil {
@@ -71,11 +76,7 @@ func (r *DivvyDiaryPortfolioResolver) Name() string { return r.p.Name }
 
 // DivvyDiary resolves Query.divvyDiary.
 func (r *RootResolver) DivvyDiary(ctx context.Context) (*DivvyDiaryResolver, error) {
-	person, err := auth.PersonFromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-	client, err := r.divvyDiary(ctx, person.ID)
+	client, err := r.divvyDiary(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +87,7 @@ func (r *RootResolver) DivvyDiary(ctx context.Context) (*DivvyDiaryResolver, err
 // does not accept is refused rather than stored, so a typo shows at once
 // and not at the first upload.
 func (r *RootResolver) SetDivvyDiaryKey(ctx context.Context, args struct{ Key *string }) (*DivvyDiaryResolver, error) {
-	person, err := auth.PersonFromContext(ctx)
+	user, err := auth.UserFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +96,7 @@ func (r *RootResolver) SetDivvyDiaryKey(ctx context.Context, args struct{ Key *s
 		key = strings.TrimSpace(*args.Key)
 	}
 	if key == "" {
-		if err := r.db.DeleteDivvyDiaryKey(ctx, person.ID); err != nil {
+		if err := r.db.DeleteDivvyDiaryKey(ctx, user.ID); err != nil {
 			return nil, err
 		}
 		return &DivvyDiaryResolver{}, nil
@@ -109,7 +110,7 @@ func (r *RootResolver) SetDivvyDiaryKey(ctx context.Context, args struct{ Key *s
 		return nil, fmt.Errorf("could not check the key with DivvyDiary: %w", err)
 	}
 	if err := r.db.SetDivvyDiaryKey(ctx, persistence.SetDivvyDiaryKeyParams{
-		PersonID:  person.ID,
+		UserID:    user.ID,
 		ApiKey:    key,
 		CreatedAt: time.Now().UTC(),
 	}); err != nil {
@@ -178,7 +179,7 @@ func (r *RootResolver) SyncDivvyDiary(ctx context.Context, args struct{ Portfoli
 	if !p.DivvydiaryPortfolioID.Valid {
 		return nil, errors.New("this depot is not linked to a DivvyDiary portfolio")
 	}
-	client, err := r.divvyDiary(ctx, person.ID)
+	client, err := r.divvyDiary(ctx)
 	if err != nil {
 		return nil, err
 	}

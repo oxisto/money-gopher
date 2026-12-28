@@ -67,11 +67,10 @@ CREATE TABLE portfolios (
     divvydiary_portfolio_id INTEGER
 );
 
-CREATE TABLE divvydiary_keys (
-    person_id  TEXT      PRIMARY KEY REFERENCES persons(id) ON DELETE CASCADE,
-    api_key    TEXT      NOT NULL,
-    created_at TIMESTAMP NOT NULL,
-    -- Migration 0024.
+CREATE TABLE divvydiary_user_keys (
+    user_id    TEXT          PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    api_key    TEXT          NOT NULL,
+    created_at TIMESTAMP     NOT NULL,
     tax_rate   DECIMAL(19,4)
 );
 

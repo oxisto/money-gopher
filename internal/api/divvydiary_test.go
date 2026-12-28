@@ -70,6 +70,17 @@ func TestDivvyDiarySync(t *testing.T) {
 		t.Fatalf("setDivvyDiaryKey() = %v", data)
 	}
 
+	// The key belongs to the login: another person it may see is connected too.
+	otherID := exec(t, schema, ctx, `mutation { createPerson(displayName: "Household") { id } }`, nil)["createPerson"].(map[string]any)["id"].(string)
+	otherPerson, err := db.GetPerson(context.Background(), otherID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asOther := auth.WithPerson(auth.WithUser(context.Background(), user), otherPerson)
+	if exec(t, schema, asOther, `{ divvyDiary { configured } }`, nil)["divvyDiary"].(map[string]any)["configured"] != true {
+		t.Error("another person of the same login should share its DivvyDiary key")
+	}
+
 	account := exec(t, schema, ctx, `mutation { createCashAccount(input: { displayName: "Giro", currency: "EUR" }) { id } }`, nil)["createCashAccount"].(map[string]any)["id"]
 	portfolio := exec(t, schema, ctx, `mutation ($a: ID!) { createPortfolio(input: { displayName: "Depot", cashAccountID: $a }) { id } }`, map[string]any{"a": account})["createPortfolio"].(map[string]any)["id"]
 	asset := exec(t, schema, ctx, `mutation { createAsset(input: { displayName: "Coca-Cola", identifiers: [{ kind: "ISIN", value: "US1912161007" }] }) { id } }`, nil)["createAsset"].(map[string]any)["id"]

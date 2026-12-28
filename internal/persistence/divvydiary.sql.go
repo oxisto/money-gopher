@@ -12,13 +12,13 @@ import (
 )
 
 const deleteDivvyDiaryKey = `-- name: DeleteDivvyDiaryKey :exec
-DELETE FROM divvydiary_keys
+DELETE FROM divvydiary_user_keys
 WHERE
-    person_id = ?
+    user_id = ?
 `
 
-func (q *Queries) DeleteDivvyDiaryKey(ctx context.Context, personID string) error {
-	_, err := q.db.ExecContext(ctx, deleteDivvyDiaryKey, personID)
+func (q *Queries) DeleteDivvyDiaryKey(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteDivvyDiaryKey, userID)
 	return err
 }
 
@@ -26,13 +26,13 @@ const getDivvyDiaryKey = `-- name: GetDivvyDiaryKey :one
 SELECT
     api_key
 FROM
-    divvydiary_keys
+    divvydiary_user_keys
 WHERE
-    person_id = ?
+    user_id = ?
 `
 
-func (q *Queries) GetDivvyDiaryKey(ctx context.Context, personID string) (string, error) {
-	row := q.db.QueryRowContext(ctx, getDivvyDiaryKey, personID)
+func (q *Queries) GetDivvyDiaryKey(ctx context.Context, userID string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getDivvyDiaryKey, userID)
 	var api_key string
 	err := row.Scan(&api_key)
 	return api_key, err
@@ -42,13 +42,13 @@ const getDivvyDiaryTaxRate = `-- name: GetDivvyDiaryTaxRate :one
 SELECT
     tax_rate
 FROM
-    divvydiary_keys
+    divvydiary_user_keys
 WHERE
-    person_id = ?
+    user_id = ?
 `
 
-func (q *Queries) GetDivvyDiaryTaxRate(ctx context.Context, personID string) (Decimal, error) {
-	row := q.db.QueryRowContext(ctx, getDivvyDiaryTaxRate, personID)
+func (q *Queries) GetDivvyDiaryTaxRate(ctx context.Context, userID string) (Decimal, error) {
+	row := q.db.QueryRowContext(ctx, getDivvyDiaryTaxRate, userID)
 	var tax_rate Decimal
 	err := row.Scan(&tax_rate)
 	return tax_rate, err
@@ -99,18 +99,18 @@ func (q *Queries) ListDividendAnnouncements(ctx context.Context, securityID stri
 
 const listDivvyDiaryKeys = `-- name: ListDivvyDiaryKeys :many
 SELECT
-    person_id,
+    user_id,
     api_key
 FROM
-    divvydiary_keys
+    divvydiary_user_keys
 `
 
 type ListDivvyDiaryKeysRow struct {
-	PersonID string
-	ApiKey   string
+	UserID string
+	ApiKey string
 }
 
-// Every person with a key: the dividend refresh asks with each one's key.
+// Every login with a key: the refresh reads each one's tax setting.
 func (q *Queries) ListDivvyDiaryKeys(ctx context.Context) ([]*ListDivvyDiaryKeysRow, error) {
 	rows, err := q.db.QueryContext(ctx, listDivvyDiaryKeys)
 	if err != nil {
@@ -120,7 +120,7 @@ func (q *Queries) ListDivvyDiaryKeys(ctx context.Context) ([]*ListDivvyDiaryKeys
 	var items []*ListDivvyDiaryKeysRow
 	for rows.Next() {
 		var i ListDivvyDiaryKeysRow
-		if err := rows.Scan(&i.PersonID, &i.ApiKey); err != nil {
+		if err := rows.Scan(&i.UserID, &i.ApiKey); err != nil {
 			return nil, err
 		}
 		items = append(items, &i)
@@ -136,40 +136,40 @@ func (q *Queries) ListDivvyDiaryKeys(ctx context.Context) ([]*ListDivvyDiaryKeys
 
 const setDivvyDiaryKey = `-- name: SetDivvyDiaryKey :exec
 INSERT INTO
-    divvydiary_keys (person_id, api_key, created_at)
+    divvydiary_user_keys (user_id, api_key, created_at)
 VALUES
-    (?, ?, ?) ON CONFLICT (person_id) DO UPDATE
+    (?, ?, ?) ON CONFLICT (user_id) DO UPDATE
 SET
     api_key = excluded.api_key,
     created_at = excluded.created_at
 `
 
 type SetDivvyDiaryKeyParams struct {
-	PersonID  string
+	UserID    string
 	ApiKey    string
 	CreatedAt time.Time
 }
 
 func (q *Queries) SetDivvyDiaryKey(ctx context.Context, arg SetDivvyDiaryKeyParams) error {
-	_, err := q.db.ExecContext(ctx, setDivvyDiaryKey, arg.PersonID, arg.ApiKey, arg.CreatedAt)
+	_, err := q.db.ExecContext(ctx, setDivvyDiaryKey, arg.UserID, arg.ApiKey, arg.CreatedAt)
 	return err
 }
 
 const setDivvyDiaryTaxRate = `-- name: SetDivvyDiaryTaxRate :exec
-UPDATE divvydiary_keys
+UPDATE divvydiary_user_keys
 SET
     tax_rate = ?
 WHERE
-    person_id = ?
+    user_id = ?
 `
 
 type SetDivvyDiaryTaxRateParams struct {
-	TaxRate  Decimal
-	PersonID string
+	TaxRate Decimal
+	UserID  string
 }
 
 func (q *Queries) SetDivvyDiaryTaxRate(ctx context.Context, arg SetDivvyDiaryTaxRateParams) error {
-	_, err := q.db.ExecContext(ctx, setDivvyDiaryTaxRate, arg.TaxRate, arg.PersonID)
+	_, err := q.db.ExecContext(ctx, setDivvyDiaryTaxRate, arg.TaxRate, arg.UserID)
 	return err
 }
 
