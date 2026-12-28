@@ -118,3 +118,37 @@ func TestCashFlow(t *testing.T) {
 		t.Errorf("March has actuals without a statement: %v", march)
 	}
 }
+
+// TestCashFlowLoanPayout imports a loan paid out onto the Giro: borrowed
+// money is no income, it counts against what is saved that month.
+func TestCashFlowLoanPayout(t *testing.T) {
+	db, err := persistence.OpenDB(":memory:")
+	if err != nil {
+		t.Fatalf("OpenDB: %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+	user, person, err := auth.EnsureDevUser(context.Background(), db)
+	if err != nil {
+		t.Fatalf("EnsureDevUser: %v", err)
+	}
+	ctx := auth.WithPerson(auth.WithUser(context.Background(), user), person)
+	schema := NewSchema(db, &quotes.Updater{DB: db, Registry: quotes.NewRegistry()})
+	h := transferHelpers{t, schema, ctx}
+	giro := h.account("Baukonto", "CASH", nil)
+	loan := h.account("Kredit", "LOAN", nil)
+	svc := importer.NewService(db)
+	doc, err := svc.Upload(ctx, person.ID, "baukonto.csv", "text/csv", []byte("Date,Type,Security,ISIN,Units,Price,Fees,Taxes,CashDelta,Currency\n2026-03-10,DEPOSIT_CASH,,,,,,,50000.00,EUR\n"))
+	if err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	if err := svc.Process(ctx, doc.ID, person.ID); err != nil {
+		t.Fatalf("Process: %v", err)
+	}
+	exec(t, schema, ctx, `mutation ($id: ID!, $acct: ID!, $loan: ID!) { confirmImport(documentID: $id, input: { cashAccountID: $acct, depositsFromCashAccountID: $loan, transactions: [] }) { id } }`, map[string]any{"id": doc.ID, "acct": giro, "loan": loan})
+
+	data := exec(t, schema, ctx, `{ cashFlow(from: "2026-03-01T00:00:00Z", months: 1) { months { actualIn { amount } actualSaved { amount } } } }`, nil)
+	m := data["cashFlow"].(map[string]any)["months"].([]any)[0].(map[string]any)
+	if m["actualIn"].(map[string]any)["amount"] != 0.0 || m["actualSaved"].(map[string]any)["amount"] != -5000000.0 {
+		t.Errorf("March = %v, want in 0 and saved -5000000", m)
+	}
+}
