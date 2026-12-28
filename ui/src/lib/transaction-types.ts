@@ -16,6 +16,8 @@ export interface TransactionRow {
 	fxRate: string | null;
 	asset: { id: string; displayName: string } | null;
 	cashAccount: { id: string } | null;
+	/** The depot of a trade, delivery or dividend. */
+	portfolio?: { id: string; displayName: string } | null;
 	/** Set on both legs of a transfer between own accounts. */
 	transferID?: string | null;
 	/** Booked by a schedule; not yet confirmed by a statement when document is null. */

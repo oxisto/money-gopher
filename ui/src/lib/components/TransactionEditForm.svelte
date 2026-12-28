@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { graphql, mutate } from '#lib/graphql/client.js';
+	import { onMount } from 'svelte';
+	import { graphql, mutate, query } from '#lib/graphql/client.js';
 	import { TRANSACTION_TYPES, type TransactionType } from '#lib/transaction-types.js';
 	import { labelOf } from '#lib/describe.js';
 	import { parseAmount, parsePrice } from '#lib/format.js';
@@ -74,6 +75,19 @@
 	let time = $state(toDatetimeLocal(tx.time));
 	let assetID = $state(tx.asset?.id ?? '');
 	let cashAccountID = $state(tx.cashAccount?.id ?? '');
+	let portfolioID = $state(tx.portfolio?.id ?? '');
+
+	// The depots, for moving a trade or dividend to another one; loaded
+	// here so every page that edits a transaction need not pass them in.
+	const Portfolios = graphql(`
+		query EditPortfolios {
+			portfolios { id displayName }
+		}
+	`);
+	let portfolios = $state<{ id: string; displayName: string }[]>([]);
+	onMount(async () => {
+		portfolios = (await query(Portfolios, {})).portfolios;
+	});
 	let units = $state(tx.units ? String(tx.units) : '');
 	let price = $state(tx.price?.amount ?? '');
 	let fees = $state(minorToStr(tx.fees?.amount));
@@ -93,6 +107,7 @@
 				time: new Date(time),
 				currency: currency.toUpperCase(),
 				assetID: assetID || undefined,
+				portfolioID: tx.portfolio ? portfolioID || undefined : undefined,
 				cashAccountID: cashAccountID || undefined,
 				units: units ? parseFloat(units) : undefined,
 				price: parsePrice(price) ?? undefined,
@@ -128,6 +143,14 @@
 			<option value={s.id}>{s.displayName}</option>
 		{/each}
 	</SelectField>
+
+	{#if tx.portfolio}
+		<SelectField bind:value={portfolioID} label="Depot">
+			{#each portfolios.length ? portfolios : [tx.portfolio] as p (p.id)}
+				<option value={p.id}>{p.displayName}</option>
+			{/each}
+		</SelectField>
+	{/if}
 
 	<SelectField bind:value={cashAccountID} label="Cash account">
 		<option value="">None</option>

@@ -41,6 +41,7 @@ const Imports = graphql(`
 		portfolios {
 			id
 			displayName
+			cashAccount { id }
 			snapshot { positions { asset { id } } }
 		}
 		cashAccounts { id displayName currency iban kind reference }
