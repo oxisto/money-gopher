@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"sync"
 	"time"
 
 	"github.com/graph-gophers/graphql-go"
@@ -31,6 +32,9 @@ type RootResolver struct {
 	quotes *quotes.Updater
 	// divvyDiaryURL is DivvyDiary's API, overridable for tests.
 	divvyDiaryURL string
+	// ddCache remembers DivvyDiary accounts' portfolios briefly, by key.
+	ddMu    sync.Mutex
+	ddCache map[string]cachedPortfolios
 }
 
 // Option adjusts the schema's resolvers.

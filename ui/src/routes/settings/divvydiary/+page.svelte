@@ -103,7 +103,7 @@
 				</div>
 			</form>
 		{/if}
-		<ErrorNote message={keyError} />
+		<ErrorNote message={keyError ?? data.divvyDiary.error ?? null} />
 	</Panel>
 
 	{#if data.divvyDiary.configured}

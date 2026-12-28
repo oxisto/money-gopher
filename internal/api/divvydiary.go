@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/graph-gophers/graphql-go"
@@ -45,25 +46,77 @@ func (r *RootResolver) divvyDiaryClient(key string) *divvydiary.Client {
 
 // DivvyDiaryResolver resolves the DivvyDiary type.
 type DivvyDiaryResolver struct {
+	root   *RootResolver
 	client *divvydiary.Client
+
+	once sync.Once
+	ps   []divvydiary.Portfolio
+	err  error
 }
 
 func (r *DivvyDiaryResolver) Configured() bool { return r.client != nil }
 
-// Portfolios resolves DivvyDiary.portfolios, asking DivvyDiary each time.
-func (r *DivvyDiaryResolver) Portfolios(ctx context.Context) ([]*DivvyDiaryPortfolioResolver, error) {
-	if r.client == nil {
-		return []*DivvyDiaryPortfolioResolver{}, nil
-	}
-	ps, err := r.client.Portfolios(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("could not read the portfolios from DivvyDiary: %w", err)
-	}
-	out := make([]*DivvyDiaryPortfolioResolver, len(ps))
-	for i, p := range ps {
+// load asks DivvyDiary for the portfolios once per request, through the
+// short cache: the settings page asks on every load.
+func (r *DivvyDiaryResolver) load(ctx context.Context) {
+	r.once.Do(func() {
+		if r.client != nil {
+			r.ps, r.err = r.root.divvyDiaryPortfolios(ctx, r.client)
+		}
+	})
+}
+
+// Portfolios resolves DivvyDiary.portfolios. When DivvyDiary cannot be
+// asked, the list is empty and error says why: one failing call must not
+// take the whole settings page with it.
+func (r *DivvyDiaryResolver) Portfolios(ctx context.Context) []*DivvyDiaryPortfolioResolver {
+	r.load(ctx)
+	out := make([]*DivvyDiaryPortfolioResolver, len(r.ps))
+	for i, p := range r.ps {
 		out[i] = &DivvyDiaryPortfolioResolver{p}
 	}
-	return out, nil
+	return out
+}
+
+// Error resolves DivvyDiary.error.
+func (r *DivvyDiaryResolver) Error(ctx context.Context) *string {
+	r.load(ctx)
+	if r.err == nil {
+		return nil
+	}
+	msg := "could not read the portfolios from DivvyDiary: " + r.err.Error()
+	var e *divvydiary.Error
+	if errors.As(r.err, &e) && (e.Status == 401 || e.Status == 403) {
+		msg = "DivvyDiary does not accept the stored key any more; connect a new one"
+	}
+	return &msg
+}
+
+// divvyDiaryPortfolios is a DivvyDiary account's portfolios, remembered
+// for five minutes after a successful answer.
+func (r *RootResolver) divvyDiaryPortfolios(ctx context.Context, client *divvydiary.Client) ([]divvydiary.Portfolio, error) {
+	r.ddMu.Lock()
+	if c, ok := r.ddCache[client.APIKey]; ok && time.Since(c.at) < 5*time.Minute {
+		r.ddMu.Unlock()
+		return c.ps, nil
+	}
+	r.ddMu.Unlock()
+	ps, err := client.Portfolios(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r.ddMu.Lock()
+	if r.ddCache == nil {
+		r.ddCache = map[string]cachedPortfolios{}
+	}
+	r.ddCache[client.APIKey] = cachedPortfolios{at: time.Now(), ps: ps}
+	r.ddMu.Unlock()
+	return ps, nil
+}
+
+type cachedPortfolios struct {
+	at time.Time
+	ps []divvydiary.Portfolio
 }
 
 // DivvyDiaryPortfolioResolver resolves the DivvyDiaryPortfolio type.
@@ -80,7 +133,7 @@ func (r *RootResolver) DivvyDiary(ctx context.Context) (*DivvyDiaryResolver, err
 	if err != nil {
 		return nil, err
 	}
-	return &DivvyDiaryResolver{client: client}, nil
+	return &DivvyDiaryResolver{root: r, client: client}, nil
 }
 
 // SetDivvyDiaryKey resolves Mutation.setDivvyDiaryKey. A key DivvyDiary
@@ -99,7 +152,7 @@ func (r *RootResolver) SetDivvyDiaryKey(ctx context.Context, args struct{ Key *s
 		if err := r.db.DeleteDivvyDiaryKey(ctx, user.ID); err != nil {
 			return nil, err
 		}
-		return &DivvyDiaryResolver{}, nil
+		return &DivvyDiaryResolver{root: r}, nil
 	}
 	client := r.divvyDiaryClient(key)
 	if _, err := client.Portfolios(ctx); err != nil {
@@ -116,7 +169,7 @@ func (r *RootResolver) SetDivvyDiaryKey(ctx context.Context, args struct{ Key *s
 	}); err != nil {
 		return nil, err
 	}
-	return &DivvyDiaryResolver{client: client}, nil
+	return &DivvyDiaryResolver{root: r, client: client}, nil
 }
 
 // DivvyDiaryPortfolioID resolves Portfolio.divvyDiaryPortfolioID.

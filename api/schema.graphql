@@ -158,8 +158,10 @@ uploaded there, dividend announcements read from it.
 type DivvyDiary {
   "Whether the login has stored a DivvyDiary API key. The key itself is never returned."
   configured: Boolean!
-  "The login's portfolios at DivvyDiary, read live; empty without a key."
+  "The login's portfolios at DivvyDiary, read live; empty without a key or when DivvyDiary cannot be asked."
   portfolios: [DivvyDiaryPortfolio!]!
+  "Why the portfolios could not be read, if they could not."
+  error: String
 }
 
 type DivvyDiaryPortfolio {
