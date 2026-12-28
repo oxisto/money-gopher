@@ -69,6 +69,10 @@ func actualKind(tx *persistence.Transaction, counterpartKind string) (flowKind, 
 			switch counterpartKind {
 			case "SAVINGS":
 				return flowSaved, -tx.CashDelta // taken back out of savings
+			case "LOAN":
+				// Borrowed, not earned: what it buys counts as saved,
+				// so the payout counts against it.
+				return flowSaved, -tx.CashDelta
 			case "CASH":
 				return flowNone, 0
 			}
