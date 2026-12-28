@@ -32,6 +32,7 @@ const HoldingDetail = graphql(
 			portfolios {
 				id
 				displayName
+				cashAccount { id }
 				snapshot {
 					totalMarketValue { amount currency }
 					positions { ...HoldingPosition }
@@ -49,6 +50,7 @@ const HoldingDetail = graphql(
 					asset { id displayName }
 				}
 			}
+			cashAccounts { id displayName currency kind }
 		}
 	`,
 	[HoldingPosition]

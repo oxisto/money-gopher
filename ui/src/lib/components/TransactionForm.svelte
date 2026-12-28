@@ -13,6 +13,7 @@
 		portfolioID = '',
 		defaultCashAccountID = '',
 		defaultType = 'BUY',
+		defaultAssetID = '',
 		securities,
 		cashAccounts,
 		oncreated
@@ -20,6 +21,7 @@
 		portfolioID?: string;
 		defaultCashAccountID?: string;
 		defaultType?: TransactionType;
+		defaultAssetID?: string;
 		securities: AssetOption[];
 		cashAccounts: CashAccountOption[];
 		oncreated: () => void;
@@ -42,7 +44,7 @@
 
 	let type = $state<TransactionType>(defaultType);
 	let time = $state(nowLocal());
-	let assetID = $state('');
+	let assetID = $state(defaultAssetID);
 	let cashAccountID = $state(defaultCashAccountID);
 	let units = $state('');
 	let price = $state('');

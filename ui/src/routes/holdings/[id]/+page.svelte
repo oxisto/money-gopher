@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
 	import PriceChart from '#lib/components/holdings/PriceChart.svelte';
+	import TransactionForm from '#lib/components/TransactionForm.svelte';
 	import { holdingsOf } from '#lib/components/holdings/HoldingsTable.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
@@ -132,6 +133,21 @@
 		amount: (holding?.profitOrLoss.amount ?? 0) + realized.amount + dividends.amount,
 		currency
 	});
+	// Booking a trade of this asset from its own page: in the depot that
+	// holds most of it, as a sale when it is held, else as a purchase.
+	let tradeOpen = $state(false);
+	let tradeDepot = $state('');
+	const heldIn = $derived(
+		d.portfolios
+			.map((p) => ({ p, units: p.snapshot.positions.filter((x) => x.asset.id === asset?.id).reduce((s, x) => s + x.units, 0) }))
+			.sort((a, b) => b.units - a.units)
+	);
+	function openTrade() {
+		tradeDepot = heldIn[0]?.p.id ?? '';
+		tradeOpen = true;
+	}
+	const tradeHeld = $derived(heldIn.find((h) => h.p.id === tradeDepot)?.units ?? 0);
+
 	const portfolioValue = $derived(d.portfolios.reduce((s, p) => s + p.snapshot.totalMarketValue.amount, 0));
 
 	const position = $derived.by(() => {
@@ -240,6 +256,9 @@
 				</div>
 			{/if}
 		</div>
+		{#if d.portfolios.length}
+			<Button variant="secondary" onclick={openTrade}><Icon name="plus" size={15} /> Add transaction</Button>
+		{/if}
 		{#if valuedByHand}
 			<Button onclick={() => (valuationOpen = true)}>Record valuation</Button>
 		{/if}
@@ -254,6 +273,34 @@
 			</a>
 		{/if}
 	</div>
+
+	<Dialog bind:open={tradeOpen} title="Add a transaction for {asset.displayName}" wide>
+		{#if tradeOpen}
+			{#if d.portfolios.length > 1}
+				<div class="mb-3 max-w-xs">
+					<SelectField bind:value={tradeDepot} label="Depot">
+						{#each heldIn as h (h.p.id)}
+							<option value={h.p.id}>{h.p.displayName}{h.units > 0 ? ` · ${formatUnits(h.units)} held` : ''}</option>
+						{/each}
+					</SelectField>
+				</div>
+			{/if}
+			{#key tradeDepot}
+				<TransactionForm
+					portfolioID={tradeDepot}
+					defaultCashAccountID={d.portfolios.find((p) => p.id === tradeDepot)?.cashAccount.id ?? ''}
+					defaultType={tradeHeld > 0 ? 'SELL' : 'BUY'}
+					defaultAssetID={asset.id}
+					securities={[{ id: asset.id, displayName: asset.displayName }]}
+					cashAccounts={d.cashAccounts}
+					oncreated={() => {
+						tradeOpen = false;
+						refreshAll();
+					}}
+				/>
+			{/key}
+		{/if}
+	</Dialog>
 
 	<Dialog bind:open={editOpen} title="Edit asset">
 		<form onsubmit={saveEdit} class="flex flex-col gap-3">
