@@ -160,7 +160,14 @@ func run(addr string, dbPath string, quoteInterval time.Duration) error {
 		slog.Info("dev auth enabled; sessions auto-created for the dev user")
 	}
 
-	mux.Handle("/graphql", protect(api.NewHandler(api.NewSchema(db, updater))))
+	// A personal access token works in every mode; a request without one
+	// goes on to the mode's session.
+	session := protect
+	protect = func(h http.Handler) http.Handler {
+		return auth.TokenMiddleware(db, h, session(h))
+	}
+
+	mux.Handle("/graphql", protect(api.NewHandler(api.NewSchema(db, updater), api.NewReadOnlySchema(db, updater))))
 	mux.Handle("/upload", protect(uploadHandler(svc)))
 	mux.Handle("/documents/", protect(documentHandler(db)))
 	mux.HandleFunc("/graphiql", func(w http.ResponseWriter, r *http.Request) {

@@ -59,6 +59,34 @@ enum TransactionType {
   TAX_REFUND
 }
 
+"""
+APIToken is a personal access token: a script sends it as
+"Authorization: Bearer <token>" and acts as the login it belongs to, for the
+first person that login may see or the one its X-Person-ID header names.
+"""
+type APIToken {
+  id: ID!
+  name: String!
+  scope: APITokenScope!
+  createdAt: Time!
+  expiresAt: Time!
+  "When it was last used, to the hour."
+  lastUsedAt: Time
+}
+
+enum APITokenScope {
+  "Queries and downloads only: the API it reaches has no mutations."
+  READ
+  "Everything the login itself may do, but make tokens."
+  WRITE
+}
+
+type CreatedAPIToken {
+  "The token, shown this once."
+  token: String!
+  apiToken: APIToken!
+}
+
 "User is a person using money-gopher."
 type User {
   id: ID!
@@ -985,6 +1013,8 @@ type Query {
   version: String!
   "The currently authenticated user."
   me: User!
+  "The signed-in login's personal access tokens, newest first."
+  apiTokens: [APIToken!]!
   "All users known to this instance."
   users: [User!]!
   "All persons known to this instance."
@@ -1469,6 +1499,13 @@ type Mutation {
   Fails if the current user does not have access to the requested person.
   """
   switchPerson(personID: ID!): Person!
+  """
+  Makes a personal access token for the signed-in login. The token itself is
+  returned this once only. A request with a token cannot make another.
+  """
+  createAPIToken(name: String!, scope: APITokenScope!, expiresInDays: Int = 90): CreatedAPIToken!
+  "Revokes one of the signed-in login's tokens; false when there was none."
+  revokeAPIToken(id: ID!): Boolean!
 
   "Delete an uploaded document and its staged transactions. Returns the deleted ID."
   deleteDocument(id: ID!): ID!

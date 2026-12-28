@@ -17,6 +17,7 @@ import (
 	"github.com/graph-gophers/graphql-go/relay"
 
 	"github.com/oxisto/money-gopher/api"
+	"github.com/oxisto/money-gopher/internal/auth"
 	"github.com/oxisto/money-gopher/internal/persistence"
 	"github.com/oxisto/money-gopher/internal/quotes"
 )
@@ -66,9 +67,38 @@ func NewSchema(db *persistence.DB, updater *quotes.Updater, opts ...Option) *gra
 	)
 }
 
-// NewHandler returns the HTTP handler serving the GraphQL API.
-func NewHandler(schema *graphql.Schema) http.Handler {
-	return withTiming(withGzip(withRequestLoaders(&relay.Handler{Schema: schema})))
+// NewReadOnlySchema is NewSchema with the query root only: the engine
+// itself refuses every mutation, which is how a READ token is served.
+func NewReadOnlySchema(db *persistence.DB, updater *quotes.Updater, opts ...Option) *graphql.Schema {
+	root := &RootResolver{db: db, quotes: updater}
+	for _, opt := range opts {
+		opt(root)
+	}
+	return graphql.MustParseSchema(
+		"schema { query: Query }\n"+api.Schema,
+		root,
+		graphql.UseFieldResolvers(),
+	)
+}
+
+// NewHandler returns the HTTP handler serving the GraphQL API: from schema,
+// or from readOnly for a request that may only read. Without readOnly such
+// a request is refused.
+func NewHandler(schema, readOnly *graphql.Schema) http.Handler {
+	full := &relay.Handler{Schema: schema}
+	var limited http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "this token may only read", http.StatusForbidden)
+	})
+	if readOnly != nil {
+		limited = &relay.Handler{Schema: readOnly}
+	}
+	return withTiming(withGzip(withRequestLoaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if auth.ReadOnly(r.Context()) {
+			limited.ServeHTTP(w, r)
+			return
+		}
+		full.ServeHTTP(w, r)
+	}))))
 }
 
 // operationName finds a request's operation name: the one it states, else

@@ -43,6 +43,11 @@
 			icon: 'M12 3v18M7 8h7.5a3 3 0 0 1 0 6H9.5a3 3 0 0 0 0 6H17'
 		},
 		{
+			href: '/settings/api-tokens',
+			label: 'API tokens',
+			icon: 'M14 10a4 4 0 1 0-4 4M10 14l-6 6M7 17l2 2M14 10l6-6'
+		},
+		{
 			href: '/settings/people',
 			label: 'People & access',
 			icon: 'M9 11a4 4 0 1 0 0-8a4 4 0 0 0 0 8M3 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7M21 21v-1a6 6 0 0 0-3-5.2'

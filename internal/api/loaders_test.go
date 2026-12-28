@@ -49,7 +49,7 @@ func TestHandlerLoaders(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/graphql", strings.NewReader(body)).WithContext(ctx)
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
-	NewHandler(schema).ServeHTTP(rec, req)
+	NewHandler(schema, nil).ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 	}

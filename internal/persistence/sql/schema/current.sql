@@ -294,3 +294,14 @@ CREATE TABLE dividend_announcements (
     fetched_at  TIMESTAMP     NOT NULL,
     PRIMARY KEY (security_id, ex_date)
 );
+
+CREATE TABLE api_tokens (
+    id           TEXT      PRIMARY KEY,
+    user_id      TEXT      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name         TEXT      NOT NULL,
+    token_hash   TEXT      NOT NULL UNIQUE,
+    scope        TEXT      NOT NULL,
+    created_at   TIMESTAMP NOT NULL,
+    expires_at   TIMESTAMP NOT NULL,
+    last_used_at TIMESTAMP
+);
