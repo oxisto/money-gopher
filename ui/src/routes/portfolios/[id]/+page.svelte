@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
 	import HoldingsTable, { holdingsOf } from '#lib/components/holdings/HoldingsTable.svelte';
+	import PortfolioHistory from '#lib/components/holdings/PortfolioHistory.svelte';
 	import TransactionForm from '#lib/components/TransactionForm.svelte';
 	import ActivityFeed from '#lib/components/activity/ActivityFeed.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
@@ -141,6 +142,8 @@
 				}
 			]}
 		/>
+
+		<PortfolioHistory portfolioID={portfolio.id} />
 
 		<Segmented
 			label="View"
