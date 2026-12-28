@@ -323,8 +323,9 @@ func TestTransferLinksExistingLeg(t *testing.T) {
 }
 
 // TestImportEqualTranches imports a statement with two equal loan payouts
-// a week apart: each is a payout of its own, the second does not confirm
-// the transfer the first just wrote.
+// a week apart, each passed on at once: each is a payout of its own, the
+// second does not confirm the transfer the first just wrote, and a second
+// confirm leaves the loan's legs where they are.
 func TestImportEqualTranches(t *testing.T) {
 	db, err := persistence.OpenDB(":memory:")
 	if err != nil {
@@ -342,18 +343,23 @@ func TestImportEqualTranches(t *testing.T) {
 	loan := h.account("Kredit", "LOAN", nil)
 
 	svc := importer.NewService(db)
-	doc, err := svc.Upload(ctx, person.ID, "baukonto.csv", "text/csv", []byte("Date,Type,Security,ISIN,Units,Price,Fees,Taxes,CashDelta,Currency\n2025-08-01,DEPOSIT_CASH,,,,,,,80000.00,EUR\n2025-08-08,DEPOSIT_CASH,,,,,,,80000.00,EUR\n"))
+	// Each payout goes straight on to the builder, the same amount.
+	doc, err := svc.Upload(ctx, person.ID, "baukonto.csv", "text/csv", []byte("Date,Type,Security,ISIN,Units,Price,Fees,Taxes,CashDelta,Currency\n2025-08-01,DEPOSIT_CASH,,,,,,,80000.00,EUR\n2025-08-01,WITHDRAW_CASH,,,,,,,-80000.00,EUR\n2025-08-08,DEPOSIT_CASH,,,,,,,80000.00,EUR\n2025-08-08,WITHDRAW_CASH,,,,,,,-80000.00,EUR\n"))
 	if err != nil {
 		t.Fatalf("Upload: %v", err)
 	}
 	if err := svc.Process(ctx, doc.ID, person.ID); err != nil {
 		t.Fatalf("Process: %v", err)
 	}
-	exec(t, schema, ctx, `mutation ($id: ID!, $acct: ID!, $loan: ID!) { confirmImport(documentID: $id, input: { cashAccountID: $acct, depositsFromCashAccountID: $loan, transactions: [] }) { id } }`, map[string]any{"id": doc.ID, "acct": bau, "loan": loan})
-	if got := h.balance(bau); got != 16000000 {
-		t.Errorf("Baukonto balance = %v, want both payouts: 16000000", got)
-	}
-	if got := h.balance(loan); got != -16000000 {
-		t.Errorf("loan balance = %v, want -16000000", got)
+	// Confirmed twice: the second confirm finds the first's bookings, and
+	// the Baukonto's withdrawals must not take the loan's legs for theirs.
+	for i := 0; i < 2; i++ {
+		exec(t, schema, ctx, `mutation ($id: ID!, $acct: ID!, $loan: ID!) { confirmImport(documentID: $id, input: { cashAccountID: $acct, depositsFromCashAccountID: $loan, transactions: [] }) { id } }`, map[string]any{"id": doc.ID, "acct": bau, "loan": loan})
+		if got := h.balance(bau); got != 0 {
+			t.Errorf("confirm %d: Baukonto balance = %v, want 0: both payouts in, both rates out", i+1, got)
+		}
+		if got := h.balance(loan); got != -16000000 {
+			t.Errorf("confirm %d: loan balance = %v, want both payouts: -16000000", i+1, got)
+		}
 	}
 }

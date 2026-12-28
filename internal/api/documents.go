@@ -171,6 +171,11 @@ func (r *RootResolver) ConfirmImport(ctx context.Context, args struct {
 				if consumed[ex.ID] {
 					continue
 				}
+				// The document links a transfer's other leg too; a row
+				// is about its own account only.
+				if ex.CashAccountID.Valid != (d.CashAccountID != nil) || (d.CashAccountID != nil && ex.CashAccountID.String != *d.CashAccountID) {
+					continue
+				}
 				if ex.Type == d.Type && ex.Time.Equal(d.Time) && ex.Units == d.Units && ex.CashDelta == d.CashDelta {
 					consumed[ex.ID] = true
 					return ex
