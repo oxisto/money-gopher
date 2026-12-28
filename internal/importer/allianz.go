@@ -22,17 +22,26 @@ type Allianz struct{}
 
 func (Allianz) Name() string { return "allianz" }
 
+// Matches recognises the print by its page title, or, where the browser
+// printed none (a print of the page's blob: view), by the allianz.de
+// address in the footer or an Allianz contract number.
 func (Allianz) Matches(text string) bool {
-	return strings.Contains(text, "Meine Vertragsdetails | Allianz") && strings.Contains(text, "ParkDepot")
+	if !strings.Contains(text, "ParkDepot") {
+		return false
+	}
+	return strings.Contains(text, "Meine Vertragsdetails | Allianz") ||
+		strings.Contains(text, "www.allianz.de/") ||
+		allianzContractAL.MatchString(text)
 }
 
 var (
-	allianzContract = regexp.MustCompile(`Vertragsnummer:\s*(\S+)`)
-	allianzPayment  = regexp.MustCompile(`^(\d{2}\.\d{2}\.\d{4})\s+(Einzahlung|Zuzahlung|Auszahlung)\s+([+-])\s*([\d.]+,\d{2})\s*€$`)
-	allianzInterest = regexp.MustCompile(`^(vrsl\. )?Zinsbetrag \(bei einem Zinssatz von$`)
-	allianzNet      = regexp.MustCompile(`^(\d{2}\.\d{2}\.\d{4})\s+\+\s*([\d.]+,\d{2})\s*€$`)
-	allianzRate     = regexp.MustCompile(`^([\d,]+)\s*%\)$`)
-	allianzGross    = regexp.MustCompile(`^Zinsbetrag \(Brutto\)\s+\+\s*([\d.]+,\d{2})\s*€$`)
+	allianzContract   = regexp.MustCompile(`Vertragsnummer:\s*(\S+)`)
+	allianzContractAL = regexp.MustCompile(`Vertragsnummer:\s*AL-\d+`)
+	allianzPayment    = regexp.MustCompile(`^(\d{2}\.\d{2}\.\d{4})\s+(Einzahlung|Zuzahlung|Auszahlung)\s+([+-])\s*([\d.]+,\d{2})\s*€$`)
+	allianzInterest   = regexp.MustCompile(`^(vrsl\. )?Zinsbetrag \(bei einem Zinssatz von$`)
+	allianzNet        = regexp.MustCompile(`^(\d{2}\.\d{2}\.\d{4})\s+\+\s*([\d.]+,\d{2})\s*€$`)
+	allianzRate       = regexp.MustCompile(`^([\d,]+)\s*%\)$`)
+	allianzGross      = regexp.MustCompile(`^Zinsbetrag \(Brutto\)\s+\+\s*([\d.]+,\d{2})\s*€$`)
 )
 
 func (Allianz) Parse(text string) ([]StagedTransaction, error) {
