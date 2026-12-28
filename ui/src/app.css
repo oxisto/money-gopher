@@ -31,11 +31,27 @@
 	--mg-neg-soft: #fbebe6;
 	--mg-gold: #b57a1e;
 	--mg-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+	/* Asset classes: a validated categorical palette, one fixed hue per
+	   class (stocks, ETFs, funds, bonds, property, cash, other). */
+	--mg-cat-1: #257de0;
+	--mg-cat-2: #f47230;
+	--mg-cat-3: #00b894;
+	--mg-cat-4: #f2a600;
+	--mg-cat-5: #ee7fac;
+	--mg-cat-6: #008a17;
+	--mg-cat-7: #6a4ce2;
 }
 
 @media (prefers-color-scheme: dark) {
 	:root:not([data-theme='light']) {
 		color-scheme: dark;
+		--mg-cat-1: #338ced;
+		--mg-cat-2: #e76624;
+		--mg-cat-3: #00a888;
+		--mg-cat-4: #d28e05;
+		--mg-cat-5: #e24d8b;
+		--mg-cat-6: #0aac23;
+		--mg-cat-7: #9887ef;
 		--mg-canvas: #0f0f11;
 		--mg-surface: #17171a;
 		--mg-raised: #1d1d21;
@@ -60,6 +76,13 @@
 
 :root[data-theme='dark'] {
 	color-scheme: dark;
+	--mg-cat-1: #338ced;
+	--mg-cat-2: #e76624;
+	--mg-cat-3: #00a888;
+	--mg-cat-4: #d28e05;
+	--mg-cat-5: #e24d8b;
+	--mg-cat-6: #0aac23;
+	--mg-cat-7: #9887ef;
 	--mg-canvas: #0f0f11;
 	--mg-surface: #17171a;
 	--mg-raised: #1d1d21;

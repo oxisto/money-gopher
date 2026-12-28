@@ -98,12 +98,26 @@ const ranges: Record<string, VariablesOf<typeof NetWorthHistory>['period']> = {
 	Max: 'ALL_TIME'
 };
 
+const Allocation = graphql(`
+	query Allocation($now: [Time!]!) {
+		netWorthAt(times: $now) {
+			allocation { kind value { amount currency } }
+		}
+	}
+`);
+
 async function loadOverview(fetchFn: typeof fetch, range: string) {
-	const [dashboard, history] = await Promise.all([
+	const [dashboard, history, allocation] = await Promise.all([
 		query(Dashboard, {}, fetchFn),
-		query(NetWorthHistory, { period: ranges[range] }, fetchFn)
+		query(NetWorthHistory, { period: ranges[range] }, fetchFn),
+		query(Allocation, { now: [new Date()] }, fetchFn)
 	]);
-	return { dashboard, history: history.netWorthHistory, range };
+	return {
+		dashboard,
+		history: history.netWorthHistory,
+		byClass: allocation.netWorthAt[0]?.allocation ?? [],
+		range
+	};
 }
 
 export type OverviewData = Awaited<ReturnType<typeof loadOverview>>;
