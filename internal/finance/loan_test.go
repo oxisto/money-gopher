@@ -40,7 +40,7 @@ func TestLoanForecast(t *testing.T) {
 	rate, _ := persistence.NewDecimal("3.6")
 	// 100,000.00 at 3.6 %: 300.00 interest in the first month, so an
 	// instalment of 1,000.00 repays 700.00 of it.
-	months, ok := LoanForecast(10000000, day("2026-11-30"), rate, 100000, 600)
+	months, ok := LoanForecast(10000000, day("2026-11-30"), rate, 100000, nil, 600)
 	if !ok {
 		t.Fatal("not paid off")
 	}
@@ -60,7 +60,7 @@ func TestLoanForecast(t *testing.T) {
 		t.Errorf("repaid %d, want the whole debt", repaid)
 	}
 	// An instalment below the interest never pays it off.
-	if _, ok := LoanForecast(10000000, day("2026-11-30"), rate, 20000, 600); ok {
+	if _, ok := LoanForecast(10000000, day("2026-11-30"), rate, 20000, nil, 600); ok {
 		t.Error("an instalment below the interest paid the loan off")
 	}
 }
@@ -75,5 +75,33 @@ func TestLoanForecastInterestOnly(t *testing.T) {
 		if m.Interest != 38000 || m.Repayment != 0 || m.Debt != 19000000 {
 			t.Errorf("%v = %+v, want 380.00 interest and the debt unchanged", m.Month, m)
 		}
+	}
+}
+
+func TestLoanForecastExtra(t *testing.T) {
+	rate, _ := persistence.NewDecimal("3.6")
+	plain, _ := LoanForecast(10000000, day("2026-11-30"), rate, 100000, nil, 600)
+	// 5,000.00 on top every December.
+	december := func(m time.Time) int64 {
+		if m.Month() == time.December {
+			return 500000
+		}
+		return 0
+	}
+	extra, ok := LoanForecast(10000000, day("2026-11-30"), rate, 100000, december, 600)
+	if !ok {
+		t.Fatal("not paid off")
+	}
+	if extra[0].Extra != 500000 || extra[0].Repayment != 570000 || extra[1].Extra != 0 {
+		t.Errorf("first months = %+v %+v", extra[0], extra[1])
+	}
+	if len(extra) >= len(plain) {
+		t.Errorf("with Sondertilgungen %d months, without %d: want it paid off sooner", len(extra), len(plain))
+	}
+
+	months := []LoanMonth{{Paid: 100000}, {Paid: 600000}, {Paid: 0}}
+	SplitExtra(months, 100000)
+	if months[0].Extra != 0 || months[1].Extra != 500000 || months[2].Extra != 0 {
+		t.Errorf("SplitExtra = %+v", months)
 	}
 }

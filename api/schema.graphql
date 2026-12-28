@@ -125,7 +125,10 @@ type LoanMonth {
   paid: Money!
   interest: Money!
   fees: Money!
+  "The principal: what of the payments reduced the debt (Tilgung), extra included."
   repayment: Money!
+  "What was paid beyond an annuity's instalment: a Sondertilgung."
+  extra: Money!
   payout: Money!
   debt: Money!
 }
@@ -143,6 +146,15 @@ type LoanRepayment {
   payoffMonth: Time
   "True when an annuity's instalment does not even cover the interest."
   neverPaidOff: Boolean!
+  "The principal repaid so far, Sondertilgungen included."
+  repaid: Money!
+  "The interest charged so far."
+  interestPaid: Money!
+  "The interest the forecast charges until it ends."
+  forecastInterest: Money!
+  "The forecast's payoff and interest without the Sondertilgungen asked about; null when none were."
+  baselinePayoffMonth: Time
+  baselineInterest: Money
 }
 
 "User is a person using money-gopher."
@@ -199,8 +211,13 @@ type CashAccount {
   otherPerson: Person
   "A loan's terms, for its repayment forecast; null when none are set."
   loanTerms: LoanTerms
-  "A loan's repayment: its months so far and, given its terms, ahead. Null for other accounts."
-  repayment: LoanRepayment
+  """
+  A loan's repayment: its months so far and, given its terms, ahead. Null
+  for other accounts. extraPerYear (minor units) asks what an annuity's
+  forecast would be with that Sondertilgung every year in extraMonth
+  (1–12, December when left out).
+  """
+  repayment(extraPerYear: Int, extraMonth: Int): LoanRepayment
   kind: AccountKind!
   "The ISO 4217 code the account is denominated in."
   currency: String!

@@ -56,15 +56,58 @@ func (r *LoanMonthResolver) Paid() Money         { return money(r.m.Paid, r.curr
 func (r *LoanMonthResolver) Interest() Money     { return money(r.m.Interest, r.currency) }
 func (r *LoanMonthResolver) Fees() Money         { return money(r.m.Fees, r.currency) }
 func (r *LoanMonthResolver) Repayment() Money    { return money(r.m.Repayment, r.currency) }
+func (r *LoanMonthResolver) Extra() Money        { return money(r.m.Extra, r.currency) }
 func (r *LoanMonthResolver) Payout() Money       { return money(r.m.Payout, r.currency) }
 func (r *LoanMonthResolver) Debt() Money         { return money(r.m.Debt, r.currency) }
 
 // LoanRepaymentResolver resolves LoanRepayment.
 type LoanRepaymentResolver struct {
 	actuals, forecast []finance.LoanMonth
-	currency          string
-	terms             *persistence.CashAccount
-	paidOff           bool
+	// baseline is the forecast without the Sondertilgungen asked about,
+	// to compare with; nil when none were.
+	baseline []finance.LoanMonth
+	currency string
+	terms    *persistence.CashAccount
+	paidOff  bool
+}
+
+func sumOf(ms []finance.LoanMonth, f func(finance.LoanMonth) int64) (n int64) {
+	for _, m := range ms {
+		n += f(m)
+	}
+	return
+}
+
+// Repaid is the principal repaid so far, Sondertilgungen included.
+func (r *LoanRepaymentResolver) Repaid() Money {
+	return money(sumOf(r.actuals, func(m finance.LoanMonth) int64 { return m.Repayment }), r.currency)
+}
+
+// InterestPaid is the interest charged so far.
+func (r *LoanRepaymentResolver) InterestPaid() Money {
+	return money(sumOf(r.actuals, func(m finance.LoanMonth) int64 { return m.Interest }), r.currency)
+}
+
+// ForecastInterest is the interest the forecast charges until it ends.
+func (r *LoanRepaymentResolver) ForecastInterest() Money {
+	return money(sumOf(r.forecast, func(m finance.LoanMonth) int64 { return m.Interest }), r.currency)
+}
+
+// BaselineInterest is ForecastInterest without the Sondertilgungen.
+func (r *LoanRepaymentResolver) BaselineInterest() *Money {
+	if r.baseline == nil {
+		return nil
+	}
+	m := money(sumOf(r.baseline, func(m finance.LoanMonth) int64 { return m.Interest }), r.currency)
+	return &m
+}
+
+// BaselinePayoffMonth is PayoffMonth without the Sondertilgungen.
+func (r *LoanRepaymentResolver) BaselinePayoffMonth() *graphql.Time {
+	if len(r.baseline) == 0 || r.baseline[len(r.baseline)-1].Debt != 0 {
+		return nil
+	}
+	return &graphql.Time{Time: r.baseline[len(r.baseline)-1].Month}
 }
 
 func (r *LoanRepaymentResolver) months(ms []finance.LoanMonth) []*LoanMonthResolver {
@@ -124,7 +167,10 @@ func (r *LoanRepaymentResolver) NeverPaidOff() bool {
 
 // Repayment resolves CashAccount.repayment: for a loan, its months so far
 // from the bookings and, given its terms, the months ahead.
-func (r *CashAccountResolver) Repayment(ctx context.Context) (*LoanRepaymentResolver, error) {
+func (r *CashAccountResolver) Repayment(ctx context.Context, args struct {
+	ExtraPerYear *int32
+	ExtraMonth   *int32
+}) (*LoanRepaymentResolver, error) {
 	if kindOf(r.account) != "LOAN" {
 		return nil, nil
 	}
@@ -133,6 +179,9 @@ func (r *CashAccountResolver) Repayment(ctx context.Context) (*LoanRepaymentReso
 		return nil, err
 	}
 	out := &LoanRepaymentResolver{actuals: finance.LoanActuals(txs), currency: r.account.Currency, paidOff: true}
+	if r.account.LoanType.String == "ANNUITY" && r.account.LoanPayment.Valid {
+		finance.SplitExtra(out.actuals, r.account.LoanPayment.Int64)
+	}
 
 	// The forecast goes on from the last booked month: its debt is the
 	// last one known, whenever that was.
@@ -149,7 +198,23 @@ func (r *CashAccountResolver) Repayment(ctx context.Context) (*LoanRepaymentReso
 		switch r.account.LoanType.String {
 		case "ANNUITY":
 			if r.account.LoanPayment.Valid {
-				out.forecast, out.paidOff = finance.LoanForecast(debt, after, r.account.LoanRate, r.account.LoanPayment.Int64, loanHorizon)
+				payment := r.account.LoanPayment.Int64
+				var extra func(time.Time) int64
+				if args.ExtraPerYear != nil && *args.ExtraPerYear > 0 {
+					month := time.December
+					if args.ExtraMonth != nil && *args.ExtraMonth >= 1 && *args.ExtraMonth <= 12 {
+						month = time.Month(*args.ExtraMonth)
+					}
+					amount := int64(*args.ExtraPerYear)
+					extra = func(m time.Time) int64 {
+						if m.Month() == month {
+							return amount
+						}
+						return 0
+					}
+					out.baseline, _ = finance.LoanForecast(debt, after, r.account.LoanRate, payment, nil, loanHorizon)
+				}
+				out.forecast, out.paidOff = finance.LoanForecast(debt, after, r.account.LoanRate, payment, extra, loanHorizon)
 			}
 		case "INTEREST_ONLY":
 			if r.account.LoanUntil.Valid {
