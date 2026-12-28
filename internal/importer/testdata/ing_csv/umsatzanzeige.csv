@@ -1,0 +1,23 @@
+Umsatzanzeige;Datei erstellt am: 28.12.2026 13:06
+
+IBAN;DE00 1234 5678 9012 3456 78
+Kontoname;Extra-Konto
+Bank;ING
+Kunde;Max Mustermann
+Zeitraum;28.12.2025 - 28.12.2026
+Saldo;1.234,56;EUR
+
+Sortierung;Datum absteigend
+
+In der CSV-Datei finden Sie alle bereits gebuchten Umsätze. Die vorgemerkten Umsätze werden nicht aufgenommen, auch wenn sie in Ihrem Internetbanking angezeigt werden.
+
+Buchung;Wertstellungsdatum;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Referenz;Saldo;Währung;Betrag;Währung
+04.12.2026;04.12.2026;;Wertpapierkauf;WP-ABRECHNUNG 123 Kauf ISIN US1101221083 BRISTOL-MYERS;;1.234,56;EUR;-100,00;EUR
+15.11.2026;15.11.2026;;Zins / Dividende WP;Zins/Dividende ISIN DE000BU27006 BUND;;1.334,56;EUR;120,00;EUR
+19.02.2026;19.02.2026;Max Mustermann;Gutschrift Echtzeitüberweisung;Sparen für später;;1.214,56;EUR;5.000,00;EUR
+03.02.2026;03.02.2026;Müller GmbH;Überweisung;Rechnung 42;;-3.785,44;EUR;-1.200,00;EUR
+30.12.2025;30.12.2025;;Kirchensteuer Person 2;;;-2.585,44;EUR;-0,40;EUR
+30.12.2025;30.12.2025;;Solidaritätszuschlag Person 2;;;-2.585,04;EUR;-0,28;EUR
+30.12.2025;30.12.2025;;Kapitalertragsteuer Person 2;;;-2.584,76;EUR;-5,00;EUR
+30.12.2025;30.12.2025;;Kapitalertragsteuer;;;-2.579,76;EUR;-5,00;EUR
+30.12.2025;30.12.2025;;Abschluss;Zinsertrag 01.10.2025 - 31.12.2025;;-2.574,76;EUR;40,00;EUR
