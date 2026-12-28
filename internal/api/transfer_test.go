@@ -321,3 +321,39 @@ func TestTransferLinksExistingLeg(t *testing.T) {
 		}
 	}
 }
+
+// TestImportEqualTranches imports a statement with two equal loan payouts
+// a week apart: each is a payout of its own, the second does not confirm
+// the transfer the first just wrote.
+func TestImportEqualTranches(t *testing.T) {
+	db, err := persistence.OpenDB(":memory:")
+	if err != nil {
+		t.Fatalf("OpenDB: %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+	user, person, err := auth.EnsureDevUser(context.Background(), db)
+	if err != nil {
+		t.Fatalf("EnsureDevUser: %v", err)
+	}
+	ctx := auth.WithPerson(auth.WithUser(context.Background(), user), person)
+	schema := NewSchema(db, &quotes.Updater{DB: db, Registry: quotes.NewRegistry()})
+	h := transferHelpers{t, schema, ctx}
+	bau := h.account("Baukonto", "CASH", nil)
+	loan := h.account("Kredit", "LOAN", nil)
+
+	svc := importer.NewService(db)
+	doc, err := svc.Upload(ctx, person.ID, "baukonto.csv", "text/csv", []byte("Date,Type,Security,ISIN,Units,Price,Fees,Taxes,CashDelta,Currency\n2025-08-01,DEPOSIT_CASH,,,,,,,80000.00,EUR\n2025-08-08,DEPOSIT_CASH,,,,,,,80000.00,EUR\n"))
+	if err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	if err := svc.Process(ctx, doc.ID, person.ID); err != nil {
+		t.Fatalf("Process: %v", err)
+	}
+	exec(t, schema, ctx, `mutation ($id: ID!, $acct: ID!, $loan: ID!) { confirmImport(documentID: $id, input: { cashAccountID: $acct, depositsFromCashAccountID: $loan, transactions: [] }) { id } }`, map[string]any{"id": doc.ID, "acct": bau, "loan": loan})
+	if got := h.balance(bau); got != 16000000 {
+		t.Errorf("Baukonto balance = %v, want both payouts: 16000000", got)
+	}
+	if got := h.balance(loan); got != -16000000 {
+		t.Errorf("loan balance = %v, want -16000000", got)
+	}
+}

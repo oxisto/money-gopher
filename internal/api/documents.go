@@ -388,6 +388,10 @@ func (r *RootResolver) ConfirmImport(ctx context.Context, args struct {
 			if err != nil {
 				return err
 			}
+			// A later row of the same statement is a booking of its own,
+			// never a confirmation of this one: two equal tranches a week
+			// apart are two payouts.
+			consumed[tx.ID] = true
 			if err := q.LinkTransactionDocument(ctx, persistence.LinkTransactionDocumentParams{TransactionID: tx.ID, DocumentID: doc.ID}); err != nil {
 				return err
 			}
@@ -407,6 +411,7 @@ func (r *RootResolver) ConfirmImport(ctx context.Context, args struct {
 					continue
 				}
 				legID := uuid.NewString()
+				consumed[legID] = true
 				if _, err := q.CreateTransaction(ctx, persistence.CreateTransactionParams{
 					ID:            legID,
 					TransferID:    transferID,
