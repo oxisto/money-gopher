@@ -87,6 +87,64 @@ type CreatedAPIToken {
   apiToken: APIToken!
 }
 
+"How a loan is repaid."
+enum LoanType {
+  "A fixed monthly instalment of interest and repayment."
+  ANNUITY
+  "Endfällig: interest only, the whole debt repaid in one sum at the end."
+  INTEREST_ONLY
+}
+
+"LoanTerms are what a loan's contract says, for its forecast."
+type LoanTerms {
+  type: LoanType!
+  "The nominal yearly rate in percent (Sollzins), e.g. \"3.65\"."
+  rate: Decimal!
+  "An annuity's monthly instalment."
+  payment: Money
+  "When an annuity's fixed-rate period ends, or when an interest-only loan falls due."
+  until: Time
+}
+
+input LoanTermsInput {
+  type: LoanType!
+  rate: Decimal!
+  "Minor units; required for an annuity."
+  payment: Int
+  "Required for an interest-only loan."
+  until: Time
+}
+
+"""
+LoanMonth is one month of a loan, in positive amounts: what was paid in,
+what of it went to interest and fees, what reduced the debt, what was
+paid out, and the debt left at the month's end.
+"""
+type LoanMonth {
+  month: Time!
+  paid: Money!
+  interest: Money!
+  fees: Money!
+  repayment: Money!
+  payout: Money!
+  debt: Money!
+}
+
+type LoanRepayment {
+  "The months so far, from the loan's bookings, oldest first."
+  months: [LoanMonth!]!
+  "The months ahead from the terms, to the payoff or the day due; empty without terms."
+  forecast: [LoanMonth!]!
+  "The yearly rate in percent the last month's interest implies on the debt."
+  impliedRate: Float
+  "The debt left when the fixed-rate period ends, or what an interest-only loan owes when due."
+  debtAtUntil: Money
+  "The month an annuity is paid off at its terms."
+  payoffMonth: Time
+  "True when an annuity's instalment does not even cover the interest."
+  neverPaidOff: Boolean!
+}
+
 "User is a person using money-gopher."
 type User {
   id: ID!
@@ -139,6 +197,10 @@ type CashAccount {
   person: Person!
   "The person it belongs to when that is not the active one; null for the active person's own."
   otherPerson: Person
+  "A loan's terms, for its repayment forecast; null when none are set."
+  loanTerms: LoanTerms
+  "A loan's repayment: its months so far and, given its terms, ahead. Null for other accounts."
+  repayment: LoanRepayment
   kind: AccountKind!
   "The ISO 4217 code the account is denominated in."
   currency: String!
@@ -1517,6 +1579,8 @@ type Mutation {
   createAPIToken(name: String!, scope: APITokenScope!, expiresInDays: Int = 90): CreatedAPIToken!
   "Revokes one of the signed-in login's tokens; false when there was none."
   revokeAPIToken(id: ID!): Boolean!
+  "Sets a loan's terms for its repayment forecast; null clears them."
+  setLoanTerms(accountID: ID!, terms: LoanTermsInput): CashAccount!
 
   "Delete an uploaded document and its staged transactions. Returns the deleted ID."
   deleteDocument(id: ID!): ID!

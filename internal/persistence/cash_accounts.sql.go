@@ -14,7 +14,7 @@ const createCashAccount = `-- name: CreateCashAccount :one
 INSERT INTO
     cash_accounts (id, person_id, display_name, currency, iban, kind, estimated_balance, estimated_at, reference)
 VALUES
-    (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference
+    (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference, loan_type, loan_rate, loan_payment, loan_until
 `
 
 type CreateCashAccountParams struct {
@@ -54,6 +54,10 @@ func (q *Queries) CreateCashAccount(ctx context.Context, arg CreateCashAccountPa
 		&i.EstimatedBalance,
 		&i.EstimatedAt,
 		&i.Reference,
+		&i.LoanType,
+		&i.LoanRate,
+		&i.LoanPayment,
+		&i.LoanUntil,
 	)
 	return &i, err
 }
@@ -80,7 +84,7 @@ func (q *Queries) DeleteCashAccount(ctx context.Context, arg DeleteCashAccountPa
 
 const getCashAccount = `-- name: GetCashAccount :one
 SELECT
-    id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference
+    id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference, loan_type, loan_rate, loan_payment, loan_until
 FROM
     cash_accounts
 WHERE
@@ -108,13 +112,17 @@ func (q *Queries) GetCashAccount(ctx context.Context, arg GetCashAccountParams) 
 		&i.EstimatedBalance,
 		&i.EstimatedAt,
 		&i.Reference,
+		&i.LoanType,
+		&i.LoanRate,
+		&i.LoanPayment,
+		&i.LoanUntil,
 	)
 	return &i, err
 }
 
 const getCashAccountAnyPerson = `-- name: GetCashAccountAnyPerson :one
 SELECT
-    id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference
+    id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference, loan_type, loan_rate, loan_payment, loan_until
 FROM
     cash_accounts
 WHERE
@@ -138,6 +146,10 @@ func (q *Queries) GetCashAccountAnyPerson(ctx context.Context, id string) (*Cash
 		&i.EstimatedBalance,
 		&i.EstimatedAt,
 		&i.Reference,
+		&i.LoanType,
+		&i.LoanRate,
+		&i.LoanPayment,
+		&i.LoanUntil,
 	)
 	return &i, err
 }
@@ -160,7 +172,7 @@ func (q *Queries) GetCashAccountBalance(ctx context.Context, cashAccountID sql.N
 
 const getCashAccountByIBAN = `-- name: GetCashAccountByIBAN :one
 SELECT
-    id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference
+    id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference, loan_type, loan_rate, loan_payment, loan_until
 FROM
     cash_accounts
 WHERE
@@ -188,13 +200,17 @@ func (q *Queries) GetCashAccountByIBAN(ctx context.Context, arg GetCashAccountBy
 		&i.EstimatedBalance,
 		&i.EstimatedAt,
 		&i.Reference,
+		&i.LoanType,
+		&i.LoanRate,
+		&i.LoanPayment,
+		&i.LoanUntil,
 	)
 	return &i, err
 }
 
 const listCashAccounts = `-- name: ListCashAccounts :many
 SELECT
-    id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference
+    id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference, loan_type, loan_rate, loan_payment, loan_until
 FROM
     cash_accounts
 WHERE
@@ -224,6 +240,10 @@ func (q *Queries) ListCashAccounts(ctx context.Context, personID string) ([]*Cas
 			&i.EstimatedBalance,
 			&i.EstimatedAt,
 			&i.Reference,
+			&i.LoanType,
+			&i.LoanRate,
+			&i.LoanPayment,
+			&i.LoanUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -240,7 +260,7 @@ func (q *Queries) ListCashAccounts(ctx context.Context, personID string) ([]*Cas
 
 const listCashAccountsWithIBAN = `-- name: ListCashAccountsWithIBAN :many
 SELECT
-    id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference
+    id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference, loan_type, loan_rate, loan_payment, loan_until
 FROM
     cash_accounts
 WHERE
@@ -268,6 +288,10 @@ func (q *Queries) ListCashAccountsWithIBAN(ctx context.Context) ([]*CashAccount,
 			&i.EstimatedBalance,
 			&i.EstimatedAt,
 			&i.Reference,
+			&i.LoanType,
+			&i.LoanRate,
+			&i.LoanPayment,
+			&i.LoanUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -300,6 +324,57 @@ func (q *Queries) SetCashAccountIBAN(ctx context.Context, arg SetCashAccountIBAN
 	return err
 }
 
+const setCashAccountLoanTerms = `-- name: SetCashAccountLoanTerms :one
+UPDATE cash_accounts
+SET
+    loan_type = ?,
+    loan_rate = ?,
+    loan_payment = ?,
+    loan_until = ?
+WHERE
+    id = ?
+    AND person_id = ? RETURNING id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference, loan_type, loan_rate, loan_payment, loan_until
+`
+
+type SetCashAccountLoanTermsParams struct {
+	LoanType    sql.NullString
+	LoanRate    Decimal
+	LoanPayment sql.NullInt64
+	LoanUntil   sql.NullTime
+	ID          string
+	PersonID    string
+}
+
+func (q *Queries) SetCashAccountLoanTerms(ctx context.Context, arg SetCashAccountLoanTermsParams) (*CashAccount, error) {
+	row := q.db.QueryRowContext(ctx, setCashAccountLoanTerms,
+		arg.LoanType,
+		arg.LoanRate,
+		arg.LoanPayment,
+		arg.LoanUntil,
+		arg.ID,
+		arg.PersonID,
+	)
+	var i CashAccount
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.DisplayName,
+		&i.Currency,
+		&i.Iban,
+		&i.CreatedAt,
+		&i.PersonID,
+		&i.Kind,
+		&i.EstimatedBalance,
+		&i.EstimatedAt,
+		&i.Reference,
+		&i.LoanType,
+		&i.LoanRate,
+		&i.LoanPayment,
+		&i.LoanUntil,
+	)
+	return &i, err
+}
+
 const updateCashAccount = `-- name: UpdateCashAccount :one
 UPDATE cash_accounts
 SET
@@ -311,7 +386,7 @@ SET
     reference = ?
 WHERE
     id = ?
-    AND person_id = ? RETURNING id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference
+    AND person_id = ? RETURNING id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference, loan_type, loan_rate, loan_payment, loan_until
 `
 
 type UpdateCashAccountParams struct {
@@ -349,6 +424,10 @@ func (q *Queries) UpdateCashAccount(ctx context.Context, arg UpdateCashAccountPa
 		&i.EstimatedBalance,
 		&i.EstimatedAt,
 		&i.Reference,
+		&i.LoanType,
+		&i.LoanRate,
+		&i.LoanPayment,
+		&i.LoanUntil,
 	)
 	return &i, err
 }

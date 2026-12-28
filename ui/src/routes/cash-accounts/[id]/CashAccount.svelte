@@ -14,6 +14,8 @@
 	import ErrorNote from '#lib/components/ui/ErrorNote.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import StatStrip from '#lib/components/ui/StatStrip.svelte';
+	import LoanRepayment from '#lib/components/loan/LoanRepayment.svelte';
+	import { page } from '$app/state';
 	import SelectField from '#lib/components/ui/SelectField.svelte';
 	import TextField from '#lib/components/ui/TextField.svelte';
 	import { graphql, mutate } from '#lib/graphql/client.js';
@@ -27,7 +29,10 @@
 	let addOpen = $state(false);
 	let transferOpen = $state(false);
 	// The schedules panel has outgrown a strip above the feed: a tab of its own.
-	let tab = $state<'activity' | 'expected'>('activity');
+	// "?tab=repayment" opens a tab directly, for a link to it.
+	const tabs = ['activity', 'expected', 'repayment'] as const;
+	const asked = page.url.searchParams.get('tab');
+	let tab = $state<(typeof tabs)[number]>(tabs.find((t) => t === asked) ?? 'activity');
 
 	// Schedules: the panel lists what lands here or is paid from here.
 	type Schedule = NonNullable<typeof account>['schedules'][number];
@@ -296,10 +301,13 @@
 				{
 					value: 'expected',
 					label: `Expected cash flows · ${account.schedules.length}${suggestions.length ? ` (+${suggestions.length} seen)` : ''}`
-				}
+				},
+				...(account.kind === 'LOAN' ? [{ value: 'repayment', label: 'Repayment' }] : [])
 			]}
 		/>
-		{#if tab === 'expected'}
+		{#if tab === 'repayment'}
+			<LoanRepayment accountID={account.id} currency={account.currency} />
+		{:else if tab === 'expected'}
 		<Panel title="Expected cash flows">
 			{#snippet aside()}
 				<div class="flex items-center gap-3 text-xs">

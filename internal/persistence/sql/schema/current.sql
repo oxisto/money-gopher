@@ -48,7 +48,12 @@ CREATE TABLE cash_accounts (
     estimated_balance INTEGER,
     estimated_at      TIMESTAMP,
     -- An account or contract number that is not an IBAN. Migration 0016.
-    reference         TEXT
+    reference         TEXT,
+    -- The loan's terms for its repayment forecast. Migration 0027.
+    loan_type    TEXT,
+    loan_rate    DECIMAL(19,4),
+    loan_payment INTEGER,
+    loan_until   TIMESTAMP
 );
 
 CREATE TABLE portfolios (
