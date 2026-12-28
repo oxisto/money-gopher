@@ -338,17 +338,27 @@ func divvyDiaryUpload(ctx context.Context, db *persistence.DB, txs []*persistenc
 		}
 		// Cents, so the gross carries no binary rounding noise.
 		gross := float64(price.MulFloat(tx.Units).MulInt(100).RoundToInt64()) / 100
+		// DivvyDiary takes neither fees nor taxes below zero. Negative fees
+		// are money a trade brought in beyond its price, which for a bond
+		// is the accrued interest; a tax refund on a trade has no place
+		// there and is left out.
+		fees, accrued := float64(tx.Fees)/100, 0.0
+		if fees < 0 {
+			fees, accrued = 0, -fees
+		}
+		taxes := max(float64(tx.Taxes)/100, 0)
 		activities = append(activities, divvydiary.Activity{
-			Type:      typ,
-			ISIN:      isin,
-			Time:      at,
-			Quantity:  tx.Units,
-			Amount:    gross,
-			Fees:      float64(tx.Fees) / 100,
-			Taxes:     float64(tx.Taxes) / 100,
-			Currency:  tx.Currency,
-			Broker:    "moneygopher",
-			Reference: tx.ID,
+			Type:            typ,
+			ISIN:            isin,
+			Time:            at,
+			Quantity:        tx.Units,
+			Amount:          gross,
+			Fees:            fees,
+			Taxes:           taxes,
+			AccruedInterest: accrued,
+			Currency:        tx.Currency,
+			Broker:          "moneygopher",
+			Reference:       tx.ID,
 		})
 		traded[tx.SecurityID.String] = true
 	}

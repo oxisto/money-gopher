@@ -27,6 +27,8 @@ func TestDivvyDiarySync(t *testing.T) {
 			Quantity  float64 `json:"quantity"`
 			Amount    float64 `json:"amount"`
 			Fees      float64 `json:"fees"`
+			Taxes     float64 `json:"taxes"`
+			Accrued   float64 `json:"accruedInterest"`
 			Datetime  string  `json:"datetime"`
 			Reference string  `json:"brokerReference"`
 		} `json:"activities"`
@@ -89,7 +91,7 @@ func TestDivvyDiarySync(t *testing.T) {
 	vars := map[string]any{"p": portfolio, "a": account, "s": asset, "n": noISIN}
 	exec(t, schema, ctx, `mutation ($a: ID!) { createTransaction(input: { type: DEPOSIT_CASH, time: "2026-01-01T00:00:00Z", currency: "EUR", cashAccountID: $a, cashDelta: 1000000 }) { id } }`, vars)
 	buy := exec(t, schema, ctx, `mutation ($p: ID!, $a: ID!, $s: ID!) { createTransaction(input: { type: BUY, time: "2026-01-02T00:00:00Z", currency: "EUR", portfolioID: $p, cashAccountID: $a, assetID: $s, units: 10, price: "50.00", fees: 150 }) { id } }`, vars)["createTransaction"].(map[string]any)["id"]
-	exec(t, schema, ctx, `mutation ($p: ID!, $a: ID!, $s: ID!) { createTransaction(input: { type: SELL, time: "2026-02-02T09:30:00Z", currency: "EUR", portfolioID: $p, cashAccountID: $a, assetID: $s, units: 4, price: "60.00" }) { id } }`, vars)
+	exec(t, schema, ctx, `mutation ($p: ID!, $a: ID!, $s: ID!) { createTransaction(input: { type: SELL, time: "2026-02-02T09:30:00Z", currency: "EUR", portfolioID: $p, cashAccountID: $a, assetID: $s, units: 4, price: "60.00", fees: -250, taxes: -80 }) { id } }`, vars)
 	exec(t, schema, ctx, `mutation ($p: ID!, $a: ID!, $n: ID!) { createTransaction(input: { type: BUY, time: "2026-01-03T00:00:00Z", currency: "EUR", portfolioID: $p, cashAccountID: $a, assetID: $n, units: 1, price: "100.00" }) { id } }`, vars)
 
 	execExpectError(t, schema, ctx, `mutation ($p: ID!) { syncDivvyDiary(portfolioID: $p) { securities } }`, vars)
@@ -110,8 +112,10 @@ func TestDivvyDiarySync(t *testing.T) {
 	if b.Type != "BUY" || b.Quantity != 10 || b.Amount != 500 || b.Fees != 1.5 || b.Reference != buy || b.Datetime != "2026-01-02T12:00:00Z" {
 		t.Errorf("purchase sent = %+v", b)
 	}
-	if s := upload.Activities[1]; s.Type != "SELL" || s.Datetime != "2026-02-02T09:30:00Z" || s.Amount != 240 {
-		t.Errorf("sale sent = %+v", s)
+	// Negative fees are what the sale brought in beyond its price, accrued
+	// interest to DivvyDiary, which refuses fees or taxes below zero.
+	if s := upload.Activities[1]; s.Type != "SELL" || s.Datetime != "2026-02-02T09:30:00Z" || s.Amount != 240 || s.Fees != 0 || s.Accrued != 2.5 || s.Taxes != 0 {
+		t.Errorf("sale sent = %+v, want fees 0, accrued interest 2.50, taxes 0", s)
 	}
 
 	// A second depot linked to the same DivvyDiary portfolio goes up with
