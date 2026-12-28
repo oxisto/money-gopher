@@ -107,6 +107,9 @@
 
 	{#if data.divvyDiary.configured}
 		<Panel title="Depots">
+			<p class="text-[13px] text-muted">
+				Several depots can share one DivvyDiary portfolio: they are always sent together, whichever one you sync.
+			</p>
 			{#if data.portfolios.length === 0}
 				<p class="text-sm text-muted">This person has no depots yet.</p>
 			{:else}

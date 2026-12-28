@@ -1348,9 +1348,11 @@ type Mutation {
   "Links a depot to a DivvyDiary portfolio for uploads; null unlinks it."
   linkDivvyDiaryPortfolio(portfolioID: ID!, divvyDiaryPortfolioID: ID): Portfolio!
   """
-  Uploads a linked depot to its DivvyDiary portfolio: every security with
-  an ISIN, what is held and at what purchase price, and every purchase and
-  sale. Each trade carries its ID, so uploading again does not duplicate.
+  Uploads a linked depot to its DivvyDiary portfolio, together with every
+  other depot of the person linked to the same one, since DivvyDiary
+  replaces a portfolio's contents: every security with an ISIN, what is
+  held and at what purchase price, and every purchase and sale. Each trade
+  carries its ID, so uploading again does not duplicate.
   """
   syncDivvyDiary(portfolioID: ID!): DivvyDiarySync!
   createPortfolio(input: CreatePortfolioInput!): Portfolio!

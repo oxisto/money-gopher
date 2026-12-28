@@ -102,6 +102,17 @@ func TestDivvyDiarySync(t *testing.T) {
 		t.Errorf("sale sent = %+v", s)
 	}
 
+	// A second depot linked to the same DivvyDiary portfolio goes up with
+	// the first, whichever is synced: the import replaces the portfolio.
+	other := exec(t, schema, ctx, `mutation ($a: ID!) { createPortfolio(input: { displayName: "Second", cashAccountID: $a }) { id } }`, vars)["createPortfolio"].(map[string]any)["id"]
+	telekom := exec(t, schema, ctx, `mutation { createAsset(input: { displayName: "Telekom", identifiers: [{ kind: "ISIN", value: "DE0005557508" }] }) { id } }`, nil)["createAsset"].(map[string]any)["id"]
+	exec(t, schema, ctx, `mutation ($p: ID!, $a: ID!, $s: ID!) { createTransaction(input: { type: BUY, time: "2026-03-02T00:00:00Z", currency: "EUR", portfolioID: $p, cashAccountID: $a, assetID: $s, units: 5, price: "20.00" }) { id } }`, map[string]any{"p": other, "a": account, "s": telekom})
+	exec(t, schema, ctx, `mutation ($p: ID!) { linkDivvyDiaryPortfolio(portfolioID: $p, divvyDiaryPortfolioID: "42") { id } }`, map[string]any{"p": other})
+	both := exec(t, schema, ctx, `mutation ($p: ID!) { syncDivvyDiary(portfolioID: $p) { securities activities } }`, map[string]any{"p": other})["syncDivvyDiary"].(map[string]any)
+	if both["securities"] != 2.0 || both["activities"] != 3.0 || len(upload.Securities) != 2 {
+		t.Errorf("syncing the second depot = %v with %d securities sent, want both depots: 2 securities, 3 trades", both, len(upload.Securities))
+	}
+
 	exec(t, schema, ctx, `mutation { setDivvyDiaryKey(key: null) { configured } }`, nil)
 	if exec(t, schema, ctx, `{ divvyDiary { configured } }`, nil)["divvyDiary"].(map[string]any)["configured"] != false {
 		t.Error("the key should be gone after removing it")

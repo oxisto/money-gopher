@@ -185,9 +185,23 @@ func (r *RootResolver) SyncDivvyDiary(ctx context.Context, args struct{ Portfoli
 	if client == nil {
 		return nil, errors.New("no DivvyDiary API key is stored")
 	}
-	txs, err := r.db.ListTransactionsByPortfolio(ctx, sql.NullString{String: p.ID, Valid: true})
+	// DivvyDiary's import replaces a portfolio's contents, and a person
+	// may keep several depots there as one portfolio: every depot linked
+	// to it goes up together, or each sync would erase the others.
+	depots, err := r.db.ListPortfolios(ctx, person.ID)
 	if err != nil {
 		return nil, err
+	}
+	var txs []*persistence.Transaction
+	for _, d := range depots {
+		if d.DivvydiaryPortfolioID != p.DivvydiaryPortfolioID {
+			continue
+		}
+		dtxs, err := r.db.ListTransactionsByPortfolio(ctx, sql.NullString{String: d.ID, Valid: true})
+		if err != nil {
+			return nil, err
+		}
+		txs = append(txs, dtxs...)
 	}
 	holdings, activities, err := divvyDiaryUpload(ctx, r.db, txs, time.Now())
 	if err != nil {
