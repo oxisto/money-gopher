@@ -266,7 +266,7 @@ func (r *RootResolver) ConfirmImport(ctx context.Context, args struct {
 				if d.CashAccountID != nil && *from == *d.CashAccountID {
 					return fmt.Errorf("staged transaction %q: a deposit cannot come from the account it lands on", stx.ID)
 				}
-				leg = &txData{Type: "WITHDRAW_CASH", Time: d.Time, CashAccountID: from, CashDelta: -d.CashDelta, Currency: d.Currency}
+				leg = &txData{Type: "WITHDRAW_CASH", Time: d.Time, CashAccountID: from, CashDelta: -d.CashDelta, Currency: d.Currency, Leg: true}
 				if err := leg.validate(ctx, r.db, person); err != nil {
 					return fmt.Errorf("staged transaction %q, paid from: %w", stx.ID, err)
 				}

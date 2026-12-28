@@ -112,6 +112,36 @@ func (q *Queries) GetCashAccount(ctx context.Context, arg GetCashAccountParams) 
 	return &i, err
 }
 
+const getCashAccountAnyPerson = `-- name: GetCashAccountAnyPerson :one
+SELECT
+    id, user_id, display_name, currency, iban, created_at, person_id, kind, estimated_balance, estimated_at, reference
+FROM
+    cash_accounts
+WHERE
+    id = ?
+`
+
+// An account by its ID alone, whoever it belongs to; callers check that
+// the login may see that person.
+func (q *Queries) GetCashAccountAnyPerson(ctx context.Context, id string) (*CashAccount, error) {
+	row := q.db.QueryRowContext(ctx, getCashAccountAnyPerson, id)
+	var i CashAccount
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.DisplayName,
+		&i.Currency,
+		&i.Iban,
+		&i.CreatedAt,
+		&i.PersonID,
+		&i.Kind,
+		&i.EstimatedBalance,
+		&i.EstimatedAt,
+		&i.Reference,
+	)
+	return &i, err
+}
+
 const getCashAccountBalance = `-- name: GetCashAccountBalance :one
 SELECT
     CAST(COALESCE(SUM(cash_delta), 0) AS INTEGER) AS balance

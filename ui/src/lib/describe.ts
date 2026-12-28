@@ -5,7 +5,9 @@ interface DescribableTransaction {
   units: number;
   asset: { displayName: string; kind?: string | null } | null;
   /** The other leg of a transfer between own accounts, when it is one. */
-  counterpart?: { cashAccount: { displayName: string } | null } | null;
+  counterpart?: {
+    cashAccount: { displayName: string; otherPerson?: { displayName: string } | null } | null;
+  } | null;
   /** The schedule it is an occurrence of: its name becomes the title. */
   schedule?: { displayName: string } | null;
   /** Free text; the title when set, before the schedule's name. */
@@ -70,7 +72,7 @@ export function describeTransaction(tx: DescribableTransaction): {
     case "DEPOSIT_CASH":
       if (tx.counterpart) {
         return {
-          title: `Transfer from ${tx.counterpart.cashAccount?.displayName ?? "another account"}`,
+          title: `Transfer from ${counterpartName(tx.counterpart.cashAccount)}`,
           icon: "transferIn",
         };
       }
@@ -78,7 +80,7 @@ export function describeTransaction(tx: DescribableTransaction): {
     case "WITHDRAW_CASH":
       if (tx.counterpart) {
         return {
-          title: `Transfer to ${tx.counterpart.cashAccount?.displayName ?? "another account"}`,
+          title: `Transfer to ${counterpartName(tx.counterpart.cashAccount)}`,
           icon: "transferOut",
         };
       }
@@ -190,4 +192,15 @@ export function planBucketLabel(bucket: string): string {
     default:
       return bucket;
   }
+}
+
+/**
+ * The other side of a transfer: the account's name, with its person's in
+ * front when it belongs to someone else ("Household · Baukonto").
+ */
+export function counterpartName(
+  account: { displayName: string; otherPerson?: { displayName: string } | null } | null | undefined,
+): string {
+  if (!account) return "another person's account";
+  return account.otherPerson ? `${account.otherPerson.displayName} · ${account.displayName}` : account.displayName;
 }

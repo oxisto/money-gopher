@@ -25,7 +25,7 @@ export const ActivityTransaction = graphql(`
 		document { id filename }
 		documents { id filename }
 		transferID
-		counterpart { id cashAccount { id displayName } }
+		counterpart { id cashAccount { id displayName otherPerson { displayName } } }
 		scheduleID
 		schedule { id displayName }
 		note

@@ -107,6 +107,11 @@ type Person {
   displayName: String!
   "All users who have access to this person's data."
   users: [User!]!
+  """
+  The person's cash accounts, for the other side of a transfer between
+  people; empty for a person the signed-in login may not see.
+  """
+  cashAccounts: [CashAccount!]!
 }
 
 """
@@ -130,6 +135,10 @@ owner declared, and transactions on it do not move it.
 type CashAccount {
   id: ID!
   displayName: String!
+  "Whose account it is: another person's for the far side of a transfer between people."
+  person: Person!
+  "The person it belongs to when that is not the active one; null for the active person's own."
+  otherPerson: Person
   kind: AccountKind!
   "The ISO 4217 code the account is denominated in."
   currency: String!

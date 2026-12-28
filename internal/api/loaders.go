@@ -20,6 +20,7 @@ import (
 type loaders struct {
 	mu         sync.Mutex
 	accounts   map[string]*persistence.CashAccount
+	people     map[string]*persistence.Person
 	portfolios map[string]*persistence.Portfolio
 	securities map[string]*persistence.Security
 	schedules  map[string]*persistence.Schedule
@@ -42,6 +43,7 @@ type loadersKey struct{}
 func withLoaders(ctx context.Context) context.Context {
 	return context.WithValue(ctx, loadersKey{}, &loaders{
 		accounts:     map[string]*persistence.CashAccount{},
+		people:       map[string]*persistence.Person{},
 		portfolios:   map[string]*persistence.Portfolio{},
 		securities:   map[string]*persistence.Security{},
 		schedules:    map[string]*persistence.Schedule{},
@@ -125,6 +127,12 @@ func memo[T any](ctx context.Context, cache func(*loaders) map[string]T, key str
 func cashAccountByID(ctx context.Context, db *persistence.DB, id, personID string) (*persistence.CashAccount, error) {
 	return memo(ctx, func(l *loaders) map[string]*persistence.CashAccount { return l.accounts }, id+"|"+personID, func() (*persistence.CashAccount, error) {
 		return db.GetCashAccount(ctx, persistence.GetCashAccountParams{ID: id, PersonID: personID})
+	})
+}
+
+func personByID(ctx context.Context, db *persistence.DB, id string) (*persistence.Person, error) {
+	return memo(ctx, func(l *loaders) map[string]*persistence.Person { return l.people }, id, func() (*persistence.Person, error) {
+		return db.GetPerson(ctx, id)
 	})
 }
 

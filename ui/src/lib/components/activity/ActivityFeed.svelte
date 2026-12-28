@@ -6,7 +6,7 @@
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import ErrorNote from '#lib/components/ui/ErrorNote.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import { describeTransaction, formatUnits } from '#lib/describe.js';
+	import { counterpartName, describeTransaction, formatUnits } from '#lib/describe.js';
 	import { formatDate, formatMoney, formatPrice, formatSignedMoney, toneOf } from '#lib/format.js';
 	import type { CashAccountOption, FeedTransaction, AssetOption } from '#lib/transaction-types.js';
 
@@ -158,7 +158,7 @@
 		['Date', formatDate(t.time)],
 		['Portfolio', t.portfolio?.displayName],
 		['Cash account', t.cashAccount?.displayName],
-		[t.cashDelta.amount < 0 ? 'Transferred to' : 'Transferred from', t.counterpart?.cashAccount?.displayName],
+		[t.cashDelta.amount < 0 ? 'Transferred to' : 'Transferred from', t.counterpart ? counterpartName(t.counterpart.cashAccount) : null],
 		['Units', t.units ? formatUnits(t.units) : null],
 		['Price', t.price ? formatPrice(t.price) : null],
 		['FX rate', t.fxRate ? `1 ${t.cashDelta.currency} = ${t.fxRate} ${t.price?.currency ?? ''}` : null],

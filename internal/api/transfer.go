@@ -51,11 +51,11 @@ func (r *RootResolver) CreateTransfer(ctx context.Context, args struct{ Input Cr
 	}
 	from := string(in.FromCashAccountID)
 	to := string(in.ToCashAccountID)
+	// Either side may be an account of another person the login may see:
+	// money handed to a household, or back.
 	for _, id := range []string{from, to} {
-		account, err := r.db.GetCashAccount(ctx, persistence.GetCashAccountParams{ID: id, PersonID: person.ID})
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("cash account %q not found", id)
-		} else if err != nil {
+		account, err := reachableAccount(ctx, r.db, id)
+		if err != nil {
 			return nil, err
 		}
 		if account.Currency != in.Currency {
@@ -64,8 +64,8 @@ func (r *RootResolver) CreateTransfer(ctx context.Context, args struct{ Input Cr
 	}
 
 	legs := [2]txData{
-		{Type: "WITHDRAW_CASH", Time: in.Time.Time.UTC(), CashAccountID: &from, CashDelta: -int64(in.Amount), Currency: in.Currency},
-		{Type: "DEPOSIT_CASH", Time: in.Time.Time.UTC(), CashAccountID: &to, CashDelta: int64(in.Amount), Currency: in.Currency},
+		{Type: "WITHDRAW_CASH", Time: in.Time.Time.UTC(), CashAccountID: &from, CashDelta: -int64(in.Amount), Currency: in.Currency, Leg: true},
+		{Type: "DEPOSIT_CASH", Time: in.Time.Time.UTC(), CashAccountID: &to, CashDelta: int64(in.Amount), Currency: in.Currency, Leg: true},
 	}
 	for i := range legs {
 		if err := legs[i].validate(ctx, r.db, person); err != nil {
@@ -127,10 +127,8 @@ func (r *RootResolver) LinkTransfer(ctx context.Context, args struct {
 	if !tx.CashAccountID.Valid || tx.CashAccountID.String == string(args.CounterpartAccountID) {
 		return nil, errors.New("a transfer needs two different accounts")
 	}
-	counterpart, err := r.db.GetCashAccount(ctx, persistence.GetCashAccountParams{ID: string(args.CounterpartAccountID), PersonID: person.ID})
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("cash account %q not found", args.CounterpartAccountID)
-	} else if err != nil {
+	counterpart, err := reachableAccount(ctx, r.db, string(args.CounterpartAccountID))
+	if err != nil {
 		return nil, err
 	}
 	if counterpart.Currency != tx.Currency {

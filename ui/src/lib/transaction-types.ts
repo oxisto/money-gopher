@@ -25,7 +25,10 @@ export interface TransactionRow {
 	schedule?: { id: string; displayName: string } | null;
 	/** Free text: the statement's wording or the person's own; the title when set. */
 	note?: string | null;
-	counterpart?: { id: string; cashAccount: { id: string; displayName: string } | null } | null;
+	counterpart?: {
+		id: string;
+		cashAccount: { id: string; displayName: string; otherPerson?: { displayName: string } | null } | null;
+	} | null;
 }
 
 export interface AssetOption {
