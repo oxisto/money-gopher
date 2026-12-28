@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/graph-gophers/graphql-go"
@@ -143,6 +144,18 @@ func (r *RootResolver) LinkTransfer(ctx context.Context, args struct {
 	transferID := sql.NullString{String: uuid.NewString(), Valid: true}
 	var other *persistence.Transaction
 	err = r.db.Tx(ctx, func(q *persistence.Queries) error {
+		// The other account's own statement may have booked the other
+		// side already: that booking becomes the leg, nothing is doubled.
+		if other, err = existingLeg(ctx, q, counterpart.ID, otherType, -tx.CashDelta, tx.Time, nil); err != nil {
+			return err
+		}
+		if other != nil {
+			if other, err = q.SetTransactionTransfer(ctx, persistence.SetTransactionTransferParams{TransferID: transferID, ID: other.ID}); err != nil {
+				return err
+			}
+			tx, err = q.SetTransactionTransfer(ctx, persistence.SetTransactionTransferParams{TransferID: transferID, ID: tx.ID})
+			return err
+		}
 		if other, err = q.CreateTransaction(ctx, persistence.CreateTransactionParams{
 			ID:            uuid.NewString(),
 			Type:          otherType,
@@ -166,6 +179,35 @@ func (r *RootResolver) LinkTransfer(ctx context.Context, args struct {
 		return &TransferResolver{db: r.db, from: tx, to: other}, nil
 	}
 	return &TransferResolver{db: r.db, from: other, to: tx}, nil
+}
+
+// existingLeg finds the booking on an account that is the other side of a
+// movement already: of the given type, no transfer leg yet, for exactly
+// the amount, within a week of the time; the nearest one. Bookings in
+// skip are taken.
+func existingLeg(ctx context.Context, q *persistence.Queries, accountID, typ string, delta int64, at time.Time, skip map[string]bool) (*persistence.Transaction, error) {
+	txs, err := q.ListTransactionsByCashAccount(ctx, sql.NullString{String: accountID, Valid: true})
+	if err != nil {
+		return nil, err
+	}
+	var best *persistence.Transaction
+	var bestDiff time.Duration
+	for _, t := range txs {
+		if t.Type != typ || t.TransferID.Valid || t.CashDelta != delta || skip[t.ID] {
+			continue
+		}
+		diff := t.Time.Sub(at)
+		if diff < 0 {
+			diff = -diff
+		}
+		if diff > 7*24*time.Hour {
+			continue
+		}
+		if best == nil || diff < bestDiff {
+			best, bestDiff = t, diff
+		}
+	}
+	return best, nil
 }
 
 func (r *TransferResolver) ID() graphql.ID { return graphql.ID(r.from.TransferID.String) }

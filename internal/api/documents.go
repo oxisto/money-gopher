@@ -392,6 +392,20 @@ func (r *RootResolver) ConfirmImport(ctx context.Context, args struct {
 				return err
 			}
 			if leg != nil {
+				// The paying account's statement may have booked the
+				// withdrawal already: it becomes the leg.
+				existing, err := existingLeg(ctx, q, *leg.CashAccountID, leg.Type, leg.CashDelta, leg.Time, consumed)
+				if err != nil {
+					return err
+				}
+				if existing != nil {
+					consumed[existing.ID] = true
+					if _, err := q.SetTransactionTransfer(ctx, persistence.SetTransactionTransferParams{TransferID: transferID, ID: existing.ID}); err != nil {
+						return err
+					}
+					created = append(created, &TransactionResolver{db: r.db, transaction: tx})
+					continue
+				}
 				legID := uuid.NewString()
 				if _, err := q.CreateTransaction(ctx, persistence.CreateTransactionParams{
 					ID:            legID,
