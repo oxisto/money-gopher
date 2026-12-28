@@ -73,7 +73,9 @@ func actualKind(tx *persistence.Transaction, counterpartKind string) (flowKind, 
 				// Borrowed, not earned: what it buys counts as saved,
 				// so the payout counts against it.
 				return flowSaved, -tx.CashDelta
-			case "CASH":
+			case "CASH", "":
+				// Moved between own accounts, or handed over by another
+				// person (whose accounts are not this person's kinds).
 				return flowNone, 0
 			}
 		}
@@ -87,7 +89,7 @@ func actualKind(tx *persistence.Transaction, counterpartKind string) (flowKind, 
 				return flowSaved, -tx.CashDelta
 			case "LOAN":
 				return flowOut, -tx.CashDelta
-			case "CASH":
+			case "CASH", "":
 				return flowNone, 0
 			}
 		}

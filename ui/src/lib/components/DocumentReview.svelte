@@ -1,4 +1,6 @@
 <script lang="ts">
+	import OtherAccountOptions from './OtherAccountOptions.svelte';
+	import { otherAccountName } from '#lib/other-accounts.svelte.js';
 	import { graphql, mutate } from '#lib/graphql/client.js';
 	import { describeTransaction, formatUnits, labelOf } from '#lib/describe.js';
 	import { formatMoney, formatPrice, formatDate, formatSignedMoney } from '#lib/format.js';
@@ -138,7 +140,7 @@
 		}
 	});
 	function accountName(id: string): string {
-		return cashAccounts.find((a) => a.id === id)?.displayName ?? '';
+		return cashAccounts.find((a) => a.id === id)?.displayName ?? otherAccountName(id);
 	}
 
 	// Deposits can be booked as transfers from one of the person's own
@@ -369,6 +371,7 @@
 							{#each cashAccounts.filter((a) => !targets.has(a.id)) as a (a.id)}
 								<option value={a.id}>{a.displayName} ({a.currency})</option>
 							{/each}
+							<OtherAccountOptions exclude={[...targets]} />
 						</SelectField>
 						<p class="mt-1 text-xs text-muted">
 							Books each deposit as a transfer: a withdrawal on that account, linked to it.

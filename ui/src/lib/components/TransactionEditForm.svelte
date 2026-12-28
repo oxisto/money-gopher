@@ -9,6 +9,7 @@
 	import ErrorNote from './ui/ErrorNote.svelte';
 	import SelectField from './ui/SelectField.svelte';
 	import TextField from './ui/TextField.svelte';
+	import OtherAccountOptions from './OtherAccountOptions.svelte';
 
 	let {
 		transaction: tx,
@@ -170,10 +171,11 @@
 	{#if canLink}
 		<div class="flex flex-wrap items-end gap-2 border-t border-line pt-3 sm:col-span-2 lg:col-span-4">
 			<SelectField bind:value={transferAccountID} label={tx.type === 'WITHDRAW_CASH' ? 'Money went to' : 'Money came from'}>
-				<option value="">Not a transfer between own accounts</option>
+				<option value="">Not a transfer</option>
 				{#each cashAccounts.filter((a) => a.id !== tx.cashAccount?.id) as a (a.id)}
 					<option value={a.id}>{a.displayName}</option>
 				{/each}
+				<OtherAccountOptions exclude={tx.cashAccount ? [tx.cashAccount.id] : []} />
 			</SelectField>
 			<Button variant="secondary" disabled={!transferAccountID || linking} onclick={makeTransfer}>
 				{linking ? 'Linking…' : 'Make it a transfer'}

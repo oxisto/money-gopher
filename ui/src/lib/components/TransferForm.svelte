@@ -5,6 +5,7 @@
 	import ErrorNote from './ui/ErrorNote.svelte';
 	import Segmented from './ui/Segmented.svelte';
 	import SelectField from './ui/SelectField.svelte';
+	import OtherAccountOptions from './OtherAccountOptions.svelte';
 	import TextField from './ui/TextField.svelte';
 
 	let {
@@ -84,6 +85,7 @@
 			{#each others as a (a.id)}
 				<option value={a.id}>{a.displayName}</option>
 			{/each}
+			<OtherAccountOptions exclude={[account.id]} currency={account.currency} />
 		</SelectField>
 	{/if}
 	<div class="grid grid-cols-2 gap-3">

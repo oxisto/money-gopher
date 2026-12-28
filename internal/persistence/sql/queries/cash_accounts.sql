@@ -73,3 +73,13 @@ SET
     iban = ?
 WHERE
     id = ?;
+
+-- name: GetCashAccountAnyPerson :one
+-- An account by its ID alone, whoever it belongs to; callers check that
+-- the login may see that person.
+SELECT
+    *
+FROM
+    cash_accounts
+WHERE
+    id = ?;
