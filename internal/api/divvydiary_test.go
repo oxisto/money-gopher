@@ -112,7 +112,9 @@ func TestAnnouncedDividends(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/session":
-			_, _ = io.WriteString(w, `{"portfolios":[]}`)
+			_, _ = io.WriteString(w, `{"portfolios":[],"taxes":true,"taxesType":"homo","defaultTaxRate":0.25}`)
+		case "/symbols/DE000BASF111":
+			_, _ = io.WriteString(w, `{"dividends":[{"exDate":"2026-10-01","payDate":"2026-10-05","amount":1.0,"currency":"EUR","forecast":true}]}`)
 		case "/symbols/DE0005557508":
 			_, _ = io.WriteString(w, `{"dividends":[
 				{"exDate":"2026-03-01","payDate":"2026-03-15","amount":0.5,"currency":"EUR"},
@@ -145,26 +147,44 @@ func TestAnnouncedDividends(t *testing.T) {
 	exec(t, schema, ctx, `mutation ($p: ID!, $a: ID!, $s: ID!) { createTransaction(input: { type: BUY, time: "2026-01-02T00:00:00Z", currency: "EUR", portfolioID: $p, cashAccountID: $a, assetID: $s, units: 10, price: "20.00" }) { id } }`, vars)
 	exec(t, schema, ctx, `mutation ($p: ID!, $a: ID!, $s: ID!) { createTransaction(input: { type: SELL, time: "2026-06-01T00:00:00Z", currency: "EUR", portfolioID: $p, cashAccountID: $a, assetID: $s, units: 4, price: "22.00" }) { id } }`, vars)
 	exec(t, schema, ctx, `mutation ($p: ID!, $a: ID!, $s: ID!) { createTransaction(input: { type: DIVIDEND, time: "2026-03-17T00:00:00Z", currency: "EUR", portfolioID: $p, cashAccountID: $a, assetID: $s, cashDelta: 368 }) { id } }`, vars)
+	basf := exec(t, schema, ctx, `mutation { createAsset(input: { displayName: "BASF", identifiers: [{ kind: "ISIN", value: "DE000BASF111" }] }) { id } }`, nil)["createAsset"].(map[string]any)["id"]
+	exec(t, schema, ctx, `mutation ($p: ID!, $a: ID!, $s: ID!) { createTransaction(input: { type: BUY, time: "2026-02-02T00:00:00Z", currency: "EUR", portfolioID: $p, cashAccountID: $a, assetID: $s, units: 20, price: "40.00" }) { id } }`, map[string]any{"p": portfolio, "a": account, "s": basf})
 
 	r := &RootResolver{db: db, divvyDiaryURL: srv.URL}
-	if n, err := r.refreshDividendAnnouncements(ctx); err != nil || n != 1 {
-		t.Fatalf("refreshDividendAnnouncements() = %d, %v; want 1 security", n, err)
+	if n, err := r.refreshDividendAnnouncements(ctx); err != nil || n != 2 {
+		t.Fatalf("refreshDividendAnnouncements() = %d, %v; want 2 securities", n, err)
 	}
 
-	got := exec(t, schema, ctx, `{ announcedDividends(from: "2026-01-01T00:00:00Z", to: "2027-01-01T00:00:00Z") { payDate units perShare amount { amount currency } booked asset { displayName } } }`, nil)["announcedDividends"].([]any)
-	if len(got) != 2 {
-		t.Fatalf("announcedDividends() = %v, want the two paid in 2026", got)
+	query := `{ announcedDividends(from: "2026-01-01T00:00:00Z", to: "2027-01-01T00:00:00Z") { payDate units gross { amount } amount { amount } basis forecast booked } }`
+	byDate := func() map[string]map[string]any {
+		out := map[string]map[string]any{}
+		for _, g := range exec(t, schema, ctx, query, nil)["announcedDividends"].([]any) {
+			d := g.(map[string]any)
+			out[d["payDate"].(string)[:10]] = d
+		}
+		return out
 	}
-	byDate := map[string]map[string]any{}
-	for _, g := range got {
-		d := g.(map[string]any)
-		byDate[d["payDate"].(string)[:10]] = d
+	cents := func(d map[string]any, field string) any { return d[field].(map[string]any)["amount"] }
+
+	got := byDate()
+	if len(got) != 3 {
+		t.Fatalf("announcedDividends() = %v, want the three paid in 2026", got)
 	}
-	march, sept := byDate["2026-03-15"], byDate["2026-09-15"]
-	if march["units"] != 10.0 || march["amount"].(map[string]any)["amount"] != 500.0 || march["booked"] != true {
-		t.Errorf("March dividend = %v, want 10 units, 5.00 EUR, booked", march)
+	march, sept, oct := got["2026-03-15"], got["2026-09-15"], got["2026-10-05"]
+	if march["units"] != 10.0 || cents(march, "gross") != 500.0 || cents(march, "amount") != 368.0 || march["booked"] != true {
+		t.Errorf("March dividend = %v, want 10 units, 5.00 gross, 3.68 as booked, booked", march)
 	}
-	if sept["units"] != 6.0 || sept["amount"].(map[string]any)["amount"] != 300.0 || sept["booked"] != false {
-		t.Errorf("September dividend = %v, want 6 units after the sale, 3.00 EUR, not booked", sept)
+	// The March payout kept 73.6 % of the gross: September is expected likewise.
+	if sept["units"] != 6.0 || cents(sept, "gross") != 300.0 || cents(sept, "amount") != 221.0 || sept["basis"] != "PAST_PAYOUTS" || sept["booked"] != false {
+		t.Errorf("September dividend = %v, want 6 units, 3.00 gross, 2.21 from past payouts", sept)
+	}
+	// BASF has no payout yet: DivvyDiary's 25 % applies.
+	if cents(oct, "gross") != 2000.0 || cents(oct, "amount") != 1500.0 || oct["basis"] != "DIVVYDIARY_TAX" || oct["forecast"] != true {
+		t.Errorf("October dividend = %v, want 20.00 gross, 15.00 with DivvyDiary's tax, a forecast", oct)
+	}
+
+	exec(t, schema, ctx, `mutation { setDivvyDiaryKey(key: null) { configured } }`, nil)
+	if oct := byDate()["2026-10-05"]; cents(oct, "amount") != 2000.0 || oct["basis"] != "GROSS" {
+		t.Errorf("October dividend without a key = %v, want the gross", oct)
 	}
 }

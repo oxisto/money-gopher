@@ -180,9 +180,25 @@ type AnnouncedDividend {
   "Units held just before the ex-date."
   units: Float!
   "Units times the dividend per share, before tax, in the person's currency."
+  gross: Money!
+  "What is expected to arrive after tax; see basis for how it was estimated."
   amount: Money!
+  basis: NetBasis!
+  "DivvyDiary's own estimate; the company has not announced it yet."
+  forecast: Boolean!
+  special: Boolean!
   "Whether a dividend of the security is booked within ten days of the pay date."
   booked: Boolean!
+}
+
+"NetBasis is how an announced dividend's amount after tax was estimated."
+enum NetBasis {
+  "The security's own recent payouts: what arrived against what was paid."
+  PAST_PAYOUTS
+  "The tax rate the person has set in DivvyDiary."
+  DIVVYDIARY_TAX
+  "Neither is known: the amount is the gross."
+  GROSS
 }
 
 "What one upload to DivvyDiary sent."

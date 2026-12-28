@@ -38,13 +38,15 @@ FROM
 
 -- name: UpsertDividendAnnouncement :exec
 INSERT INTO
-    dividend_announcements (security_id, ex_date, pay_date, amount, currency, fetched_at)
+    dividend_announcements (security_id, ex_date, pay_date, amount, currency, forecast, special, fetched_at)
 VALUES
-    (?, ?, ?, ?, ?, ?) ON CONFLICT (security_id, ex_date) DO UPDATE
+    (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (security_id, ex_date) DO UPDATE
 SET
     pay_date = excluded.pay_date,
     amount = excluded.amount,
     currency = excluded.currency,
+    forecast = excluded.forecast,
+    special = excluded.special,
     fetched_at = excluded.fetched_at;
 
 -- name: ListDividendAnnouncements :many
@@ -56,3 +58,18 @@ WHERE
     security_id = ?
 ORDER BY
     ex_date;
+
+-- name: SetDivvyDiaryTaxRate :exec
+UPDATE divvydiary_keys
+SET
+    tax_rate = ?
+WHERE
+    person_id = ?;
+
+-- name: GetDivvyDiaryTaxRate :one
+SELECT
+    tax_rate
+FROM
+    divvydiary_keys
+WHERE
+    person_id = ?;

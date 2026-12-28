@@ -29,6 +29,8 @@ type DividendAnnouncement struct {
 	PayDate    time.Time
 	Amount     Decimal
 	Currency   string
+	Forecast   bool
+	Special    bool
 	FetchedAt  time.Time
 }
 
@@ -36,6 +38,7 @@ type DivvydiaryKey struct {
 	PersonID  string
 	ApiKey    string
 	CreatedAt time.Time
+	TaxRate   Decimal
 }
 
 type Document struct {

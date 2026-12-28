@@ -48,6 +48,8 @@ const AnnouncedDividends = graphql(`
 		announcedDividends(from: $from, to: $to) {
 			payDate
 			booked
+			forecast
+			basis
 			amount { amount currency }
 			asset { id displayName kind }
 		}
@@ -70,6 +72,13 @@ export interface Expected {
 }
 
 const DAY = 24 * 60 * 60 * 1000;
+
+/** How an announced dividend's amount after tax was estimated. */
+const netNote = {
+	PAST_PAYOUTS: 'after tax, as its past payouts',
+	DIVVYDIARY_TAX: "after DivvyDiary's tax rate",
+	GROSS: 'before tax'
+} as const;
 
 /** The year shown, from ?year=; defaults to the current one. */
 export const load: PageLoad = async ({ fetch, url }) => {
@@ -98,7 +107,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 			type: 'DIVIDEND',
 			rent: false,
 			name: d.asset.displayName,
-			note: 'announced at DivvyDiary, before tax',
+			note: `${d.forecast ? 'estimated by DivvyDiary' : 'announced'} · ${netNote[d.basis]}`,
 			href: `/holdings/${d.asset.id}`
 		}));
 	// An announcement replaces a schedule's estimate of the same dividend.

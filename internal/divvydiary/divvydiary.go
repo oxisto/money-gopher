@@ -42,15 +42,32 @@ type Portfolio struct {
 	Name string `json:"name"`
 }
 
-// Portfolios lists the user's portfolios, from their session.
-func (c *Client) Portfolios(ctx context.Context) ([]Portfolio, error) {
-	var session struct {
-		Portfolios []Portfolio `json:"portfolios"`
-	}
-	if err := c.do(ctx, http.MethodGet, "/session", nil, nil, &session); err != nil {
+// Session is the part of the user's session Money Gopher uses.
+type Session struct {
+	Portfolios []Portfolio `json:"portfolios"`
+	// Taxes says whether DivvyDiary shows dividends after tax, at
+	// DefaultTaxRate (a fraction) unless a security has its own rate.
+	Taxes          bool    `json:"taxes"`
+	TaxesType      string  `json:"taxesType"`
+	DefaultTaxRate float64 `json:"defaultTaxRate"`
+}
+
+// Session returns the user's session: their portfolios and tax settings.
+func (c *Client) Session(ctx context.Context) (*Session, error) {
+	var s Session
+	if err := c.do(ctx, http.MethodGet, "/session", nil, nil, &s); err != nil {
 		return nil, err
 	}
-	return session.Portfolios, nil
+	return &s, nil
+}
+
+// Portfolios lists the user's portfolios, from their session.
+func (c *Client) Portfolios(ctx context.Context) ([]Portfolio, error) {
+	s, err := c.Session(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.Portfolios, nil
 }
 
 // Holding is a security in an upload: what is held now and at what
@@ -98,12 +115,16 @@ func (c *Client) Import(ctx context.Context, portfolioID int64, holdings []Holdi
 type Dividend struct {
 	ExDate   string  `json:"exDate"`  // YYYY-MM-DD
 	PayDate  string  `json:"payDate"` // YYYY-MM-DD
-	Amount   float64 `json:"amount"`  // per share, in Currency
+	Amount   float64 `json:"amount"`  // per share, before tax, in Currency
 	Currency string  `json:"currency"`
+	// Forecast marks DivvyDiary's own estimate of a dividend the company
+	// has not announced yet.
+	Forecast bool `json:"forecast"`
+	Special  bool `json:"special"`
 }
 
 // Dividends returns the distributions DivvyDiary knows for a security,
-// past and announced.
+// past, announced and forecast. It needs no key: the data is public.
 func (c *Client) Dividends(ctx context.Context, isin string) ([]Dividend, error) {
 	var symbol struct {
 		Dividends []Dividend `json:"dividends"`
@@ -141,7 +162,9 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	if err != nil {
 		return err
 	}
-	req.Header.Set("X-API-Key", c.APIKey)
+	if c.APIKey != "" {
+		req.Header.Set("X-API-Key", c.APIKey)
+	}
 	req.Header.Set("User-Agent", "MoneyGopher")
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")

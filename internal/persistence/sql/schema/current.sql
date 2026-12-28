@@ -70,7 +70,9 @@ CREATE TABLE portfolios (
 CREATE TABLE divvydiary_keys (
     person_id  TEXT      PRIMARY KEY REFERENCES persons(id) ON DELETE CASCADE,
     api_key    TEXT      NOT NULL,
-    created_at TIMESTAMP NOT NULL
+    created_at TIMESTAMP NOT NULL,
+    -- Migration 0024.
+    tax_rate   DECIMAL(19,4)
 );
 
 -- The API calls these assets (a security is one kind); the table keeps its
@@ -288,6 +290,8 @@ CREATE TABLE dividend_announcements (
     pay_date    TIMESTAMP     NOT NULL,
     amount      DECIMAL(19,4) NOT NULL,
     currency    TEXT          NOT NULL,
+    forecast    BOOLEAN       NOT NULL DEFAULT false,
+    special     BOOLEAN       NOT NULL DEFAULT false,
     fetched_at  TIMESTAMP     NOT NULL,
     PRIMARY KEY (security_id, ex_date)
 );

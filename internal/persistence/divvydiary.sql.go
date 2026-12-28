@@ -38,9 +38,25 @@ func (q *Queries) GetDivvyDiaryKey(ctx context.Context, personID string) (string
 	return api_key, err
 }
 
+const getDivvyDiaryTaxRate = `-- name: GetDivvyDiaryTaxRate :one
+SELECT
+    tax_rate
+FROM
+    divvydiary_keys
+WHERE
+    person_id = ?
+`
+
+func (q *Queries) GetDivvyDiaryTaxRate(ctx context.Context, personID string) (Decimal, error) {
+	row := q.db.QueryRowContext(ctx, getDivvyDiaryTaxRate, personID)
+	var tax_rate Decimal
+	err := row.Scan(&tax_rate)
+	return tax_rate, err
+}
+
 const listDividendAnnouncements = `-- name: ListDividendAnnouncements :many
 SELECT
-    security_id, ex_date, pay_date, amount, currency, fetched_at
+    security_id, ex_date, pay_date, amount, currency, forecast, special, fetched_at
 FROM
     dividend_announcements
 WHERE
@@ -64,6 +80,8 @@ func (q *Queries) ListDividendAnnouncements(ctx context.Context, securityID stri
 			&i.PayDate,
 			&i.Amount,
 			&i.Currency,
+			&i.Forecast,
+			&i.Special,
 			&i.FetchedAt,
 		); err != nil {
 			return nil, err
@@ -137,6 +155,24 @@ func (q *Queries) SetDivvyDiaryKey(ctx context.Context, arg SetDivvyDiaryKeyPara
 	return err
 }
 
+const setDivvyDiaryTaxRate = `-- name: SetDivvyDiaryTaxRate :exec
+UPDATE divvydiary_keys
+SET
+    tax_rate = ?
+WHERE
+    person_id = ?
+`
+
+type SetDivvyDiaryTaxRateParams struct {
+	TaxRate  Decimal
+	PersonID string
+}
+
+func (q *Queries) SetDivvyDiaryTaxRate(ctx context.Context, arg SetDivvyDiaryTaxRateParams) error {
+	_, err := q.db.ExecContext(ctx, setDivvyDiaryTaxRate, arg.TaxRate, arg.PersonID)
+	return err
+}
+
 const setPortfolioDivvyDiary = `-- name: SetPortfolioDivvyDiary :one
 UPDATE portfolios
 SET
@@ -170,13 +206,15 @@ func (q *Queries) SetPortfolioDivvyDiary(ctx context.Context, arg SetPortfolioDi
 
 const upsertDividendAnnouncement = `-- name: UpsertDividendAnnouncement :exec
 INSERT INTO
-    dividend_announcements (security_id, ex_date, pay_date, amount, currency, fetched_at)
+    dividend_announcements (security_id, ex_date, pay_date, amount, currency, forecast, special, fetched_at)
 VALUES
-    (?, ?, ?, ?, ?, ?) ON CONFLICT (security_id, ex_date) DO UPDATE
+    (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (security_id, ex_date) DO UPDATE
 SET
     pay_date = excluded.pay_date,
     amount = excluded.amount,
     currency = excluded.currency,
+    forecast = excluded.forecast,
+    special = excluded.special,
     fetched_at = excluded.fetched_at
 `
 
@@ -186,6 +224,8 @@ type UpsertDividendAnnouncementParams struct {
 	PayDate    time.Time
 	Amount     Decimal
 	Currency   string
+	Forecast   bool
+	Special    bool
 	FetchedAt  time.Time
 }
 
@@ -196,6 +236,8 @@ func (q *Queries) UpsertDividendAnnouncement(ctx context.Context, arg UpsertDivi
 		arg.PayDate,
 		arg.Amount,
 		arg.Currency,
+		arg.Forecast,
+		arg.Special,
 		arg.FetchedAt,
 	)
 	return err
