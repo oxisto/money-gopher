@@ -9,6 +9,17 @@ import (
 	"time"
 )
 
+type ApiToken struct {
+	ID         string
+	UserID     string
+	Name       string
+	TokenHash  string
+	Scope      string
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	LastUsedAt sql.NullTime
+}
+
 type CashAccount struct {
 	ID               string
 	UserID           sql.NullString

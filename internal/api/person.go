@@ -165,6 +165,9 @@ func (r *RootResolver) SwitchPerson(ctx context.Context, args struct{ PersonID g
 	}
 	sessionID, ok := auth.SessionIDFromContext(ctx)
 	if !ok {
+		if auth.APITokenFromContext(ctx) != nil {
+			return nil, fmt.Errorf("a token request names its person in the %s header", auth.PersonHeader)
+		}
 		return nil, fmt.Errorf("no session in context")
 	}
 
