@@ -14,7 +14,7 @@ const createPortfolio = `-- name: CreatePortfolio :one
 INSERT INTO
     portfolios (id, person_id, display_name, cash_account_id, purpose)
 VALUES
-    (?, ?, ?, ?, ?) RETURNING id, user_id, display_name, cash_account_id, created_at, person_id, purpose
+    (?, ?, ?, ?, ?) RETURNING id, user_id, display_name, cash_account_id, created_at, person_id, purpose, divvydiary_portfolio_id
 `
 
 type CreatePortfolioParams struct {
@@ -42,6 +42,7 @@ func (q *Queries) CreatePortfolio(ctx context.Context, arg CreatePortfolioParams
 		&i.CreatedAt,
 		&i.PersonID,
 		&i.Purpose,
+		&i.DivvydiaryPortfolioID,
 	)
 	return &i, err
 }
@@ -68,7 +69,7 @@ func (q *Queries) DeletePortfolio(ctx context.Context, arg DeletePortfolioParams
 
 const getAssetsPortfolio = `-- name: GetAssetsPortfolio :one
 SELECT
-    id, user_id, display_name, cash_account_id, created_at, person_id, purpose
+    id, user_id, display_name, cash_account_id, created_at, person_id, purpose, divvydiary_portfolio_id
 FROM
     portfolios
 WHERE
@@ -87,13 +88,14 @@ func (q *Queries) GetAssetsPortfolio(ctx context.Context, personID string) (*Por
 		&i.CreatedAt,
 		&i.PersonID,
 		&i.Purpose,
+		&i.DivvydiaryPortfolioID,
 	)
 	return &i, err
 }
 
 const getPortfolio = `-- name: GetPortfolio :one
 SELECT
-    id, user_id, display_name, cash_account_id, created_at, person_id, purpose
+    id, user_id, display_name, cash_account_id, created_at, person_id, purpose, divvydiary_portfolio_id
 FROM
     portfolios
 WHERE
@@ -117,13 +119,14 @@ func (q *Queries) GetPortfolio(ctx context.Context, arg GetPortfolioParams) (*Po
 		&i.CreatedAt,
 		&i.PersonID,
 		&i.Purpose,
+		&i.DivvydiaryPortfolioID,
 	)
 	return &i, err
 }
 
 const getPortfolioHoldingSecurity = `-- name: GetPortfolioHoldingSecurity :one
 SELECT
-    portfolios.id, portfolios.user_id, portfolios.display_name, portfolios.cash_account_id, portfolios.created_at, portfolios.person_id, portfolios.purpose
+    portfolios.id, portfolios.user_id, portfolios.display_name, portfolios.cash_account_id, portfolios.created_at, portfolios.person_id, portfolios.purpose, portfolios.divvydiary_portfolio_id
 FROM
     portfolios
     JOIN transactions ON transactions.portfolio_id = portfolios.id
@@ -155,13 +158,14 @@ func (q *Queries) GetPortfolioHoldingSecurity(ctx context.Context, arg GetPortfo
 		&i.CreatedAt,
 		&i.PersonID,
 		&i.Purpose,
+		&i.DivvydiaryPortfolioID,
 	)
 	return &i, err
 }
 
 const listPortfolios = `-- name: ListPortfolios :many
 SELECT
-    id, user_id, display_name, cash_account_id, created_at, person_id, purpose
+    id, user_id, display_name, cash_account_id, created_at, person_id, purpose, divvydiary_portfolio_id
 FROM
     portfolios
 WHERE
@@ -187,6 +191,7 @@ func (q *Queries) ListPortfolios(ctx context.Context, personID string) ([]*Portf
 			&i.CreatedAt,
 			&i.PersonID,
 			&i.Purpose,
+			&i.DivvydiaryPortfolioID,
 		); err != nil {
 			return nil, err
 		}
@@ -208,7 +213,7 @@ SET
     cash_account_id = ?
 WHERE
     id = ?
-    AND person_id = ? RETURNING id, user_id, display_name, cash_account_id, created_at, person_id, purpose
+    AND person_id = ? RETURNING id, user_id, display_name, cash_account_id, created_at, person_id, purpose, divvydiary_portfolio_id
 `
 
 type UpdatePortfolioParams struct {
@@ -234,6 +239,7 @@ func (q *Queries) UpdatePortfolio(ctx context.Context, arg UpdatePortfolioParams
 		&i.CreatedAt,
 		&i.PersonID,
 		&i.Purpose,
+		&i.DivvydiaryPortfolioID,
 	)
 	return &i, err
 }

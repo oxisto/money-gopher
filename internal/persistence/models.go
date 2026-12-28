@@ -23,6 +23,12 @@ type CashAccount struct {
 	Reference        sql.NullString
 }
 
+type DivvydiaryKey struct {
+	PersonID  string
+	ApiKey    string
+	CreatedAt time.Time
+}
+
 type Document struct {
 	ID              string
 	UserID          sql.NullString
@@ -82,13 +88,14 @@ type PlanAssumption struct {
 }
 
 type Portfolio struct {
-	ID            string
-	UserID        sql.NullString
-	DisplayName   string
-	CashAccountID string
-	CreatedAt     time.Time
-	PersonID      string
-	Purpose       sql.NullString
+	ID                    string
+	UserID                sql.NullString
+	DisplayName           string
+	CashAccountID         string
+	CreatedAt             time.Time
+	PersonID              string
+	Purpose               sql.NullString
+	DivvydiaryPortfolioID sql.NullInt64
 }
 
 type Quote struct {

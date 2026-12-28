@@ -146,6 +146,32 @@ type Portfolio {
   transactions: [Transaction!]!
   "The computed state of the portfolio at the given time; defaults to now."
   snapshot(time: Time): PortfolioSnapshot!
+  "The DivvyDiary portfolio this depot is uploaded to, if any."
+  divvyDiaryPortfolioID: ID
+}
+
+"""
+DivvyDiary is the active person's connection to divvydiary.com, a dividend
+tracker: depots are uploaded there, dividend announcements read from it.
+"""
+type DivvyDiary {
+  "Whether the person has stored a DivvyDiary API key. The key itself is never returned."
+  configured: Boolean!
+  "The person's portfolios at DivvyDiary, read live; empty without a key."
+  portfolios: [DivvyDiaryPortfolio!]!
+}
+
+type DivvyDiaryPortfolio {
+  id: ID!
+  name: String!
+}
+
+"What one upload to DivvyDiary sent."
+type DivvyDiarySync {
+  "Securities with an ISIN, held now or traded before."
+  securities: Int!
+  "Purchases and sales."
+  activities: Int!
 }
 
 "Period is a time span for performance calculations, ending at the snapshot time."
@@ -942,6 +968,8 @@ type Query {
   counts once. limit is capped at 100.
   """
   recentTransactions(limit: Int!): [Transaction!]!
+  "The active person's DivvyDiary connection."
+  divvyDiary: DivvyDiary!
   "All documents uploaded by the current user, optionally filtered by state."
   documents(state: DocumentState): [Document!]!
   """
@@ -1269,6 +1297,19 @@ input StagedTransactionConfirmInput {
 }
 
 type Mutation {
+  """
+  Stores the active person's DivvyDiary API key after checking it with
+  DivvyDiary; null or empty removes it.
+  """
+  setDivvyDiaryKey(key: String): DivvyDiary!
+  "Links a depot to a DivvyDiary portfolio for uploads; null unlinks it."
+  linkDivvyDiaryPortfolio(portfolioID: ID!, divvyDiaryPortfolioID: ID): Portfolio!
+  """
+  Uploads a linked depot to its DivvyDiary portfolio: every security with
+  an ISIN, what is held and at what purchase price, and every purchase and
+  sale. Each trade carries its ID, so uploading again does not duplicate.
+  """
+  syncDivvyDiary(portfolioID: ID!): DivvyDiarySync!
   createPortfolio(input: CreatePortfolioInput!): Portfolio!
   updatePortfolio(id: ID!, input: UpdatePortfolioInput!): Portfolio!
   "Deletes the portfolio and all its transactions. Returns the deleted ID."
