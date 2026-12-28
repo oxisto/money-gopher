@@ -6,6 +6,7 @@ export const DivvyDiarySettings = graphql(`
 		divvyDiary {
 			configured
 			portfolios { id name }
+			error
 		}
 		portfolios { id displayName divvyDiaryPortfolioID }
 	}

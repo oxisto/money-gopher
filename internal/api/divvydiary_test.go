@@ -32,8 +32,9 @@ func TestDivvyDiarySync(t *testing.T) {
 		} `json:"activities"`
 	}
 	uploads := 0
+	accepted := "good-key"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-API-Key") != "good-key" {
+		if r.Header.Get("X-API-Key") != accepted {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -68,6 +69,17 @@ func TestDivvyDiarySync(t *testing.T) {
 	data := exec(t, schema, ctx, `mutation { setDivvyDiaryKey(key: " good-key ") { configured portfolios { id name } } }`, nil)["setDivvyDiaryKey"].(map[string]any)
 	if data["configured"] != true || data["portfolios"].([]any)[0].(map[string]any)["id"] != "42" {
 		t.Fatalf("setDivvyDiaryKey() = %v", data)
+	}
+
+	// The key belongs to the login: another person it may see is connected too.
+	otherID := exec(t, schema, ctx, `mutation { createPerson(displayName: "Household") { id } }`, nil)["createPerson"].(map[string]any)["id"].(string)
+	otherPerson, err := db.GetPerson(context.Background(), otherID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asOther := auth.WithPerson(auth.WithUser(context.Background(), user), otherPerson)
+	if exec(t, schema, asOther, `{ divvyDiary { configured } }`, nil)["divvyDiary"].(map[string]any)["configured"] != true {
+		t.Error("another person of the same login should share its DivvyDiary key")
 	}
 
 	account := exec(t, schema, ctx, `mutation { createCashAccount(input: { displayName: "Giro", currency: "EUR" }) { id } }`, nil)["createCashAccount"].(map[string]any)["id"]
@@ -111,6 +123,15 @@ func TestDivvyDiarySync(t *testing.T) {
 	both := exec(t, schema, ctx, `mutation ($p: ID!) { syncDivvyDiary(portfolioID: $p) { securities activities } }`, map[string]any{"p": other})["syncDivvyDiary"].(map[string]any)
 	if both["securities"] != 2.0 || both["activities"] != 3.0 || len(upload.Securities) != 2 {
 		t.Errorf("syncing the second depot = %v with %d securities sent, want both depots: 2 securities, 3 trades", both, len(upload.Securities))
+	}
+
+	// DivvyDiary stops accepting the stored key: the page still loads,
+	// with no portfolios and a note why. A fresh schema has no cache.
+	accepted = "rotated"
+	fresh := NewSchema(db, &quotes.Updater{DB: db, Registry: quotes.NewRegistry()}, WithDivvyDiaryURL(srv.URL))
+	dd := exec(t, fresh, ctx, `{ divvyDiary { configured portfolios { id } error } }`, nil)["divvyDiary"].(map[string]any)
+	if dd["configured"] != true || len(dd["portfolios"].([]any)) != 0 || dd["error"] == nil {
+		t.Errorf("divvyDiary with a rejected key = %v, want configured, no portfolios, an error note", dd)
 	}
 
 	exec(t, schema, ctx, `mutation { setDivvyDiaryKey(key: null) { configured } }`, nil)

@@ -151,14 +151,17 @@ type Portfolio {
 }
 
 """
-DivvyDiary is the active person's connection to divvydiary.com, a dividend
-tracker: depots are uploaded there, dividend announcements read from it.
+DivvyDiary is the signed-in login's connection to divvydiary.com, a
+dividend tracker, used for every person the login may see: depots are
+uploaded there, dividend announcements read from it.
 """
 type DivvyDiary {
-  "Whether the person has stored a DivvyDiary API key. The key itself is never returned."
+  "Whether the login has stored a DivvyDiary API key. The key itself is never returned."
   configured: Boolean!
-  "The person's portfolios at DivvyDiary, read live; empty without a key."
+  "The login's portfolios at DivvyDiary, read live; empty without a key or when DivvyDiary cannot be asked."
   portfolios: [DivvyDiaryPortfolio!]!
+  "Why the portfolios could not be read, if they could not."
+  error: String
 }
 
 type DivvyDiaryPortfolio {
@@ -195,7 +198,7 @@ type AnnouncedDividend {
 enum NetBasis {
   "The security's own recent payouts: what arrived against what was paid."
   PAST_PAYOUTS
-  "The tax rate the person has set in DivvyDiary."
+  "The tax rate set in the signed-in login's DivvyDiary account."
   DIVVYDIARY_TAX
   "Neither is known: the amount is the gross."
   GROSS
@@ -1003,7 +1006,7 @@ type Query {
   counts once. limit is capped at 100.
   """
   recentTransactions(limit: Int!): [Transaction!]!
-  "The active person's DivvyDiary connection."
+  "The signed-in login's DivvyDiary connection."
   divvyDiary: DivvyDiary!
   """
   Dividends paid within [from, to) on what the active person held at each
@@ -1341,8 +1344,8 @@ input StagedTransactionConfirmInput {
 
 type Mutation {
   """
-  Stores the active person's DivvyDiary API key after checking it with
-  DivvyDiary; null or empty removes it.
+  Stores the signed-in login's DivvyDiary API key, for every person it may
+  see, after checking it with DivvyDiary; null or empty removes it.
   """
   setDivvyDiaryKey(key: String): DivvyDiary!
   "Links a depot to a DivvyDiary portfolio for uploads; null unlinks it."

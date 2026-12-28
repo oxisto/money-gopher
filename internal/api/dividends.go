@@ -42,7 +42,7 @@ func RunDividendRefresh(ctx context.Context, db *persistence.DB, interval time.D
 // refreshDividendAnnouncements asks DivvyDiary for the dividends of what
 // any person holds, and stores them: the data is public, so no key is
 // needed, and a security several persons hold is asked for once. For
-// persons with a key it also stores the tax DivvyDiary deducts for them,
+// logins with a key it also stores the tax DivvyDiary deducts for them,
 // the fallback for a dividend with no history to estimate the net from.
 // A security that fails is logged and skipped: the next refresh tries
 // again.
@@ -77,7 +77,7 @@ func (r *RootResolver) refreshDividendAnnouncements(ctx context.Context) (int, e
 	for _, k := range keys {
 		session, err := r.divvyDiaryClient(k.ApiKey).Session(ctx)
 		if err != nil {
-			slog.Warn("no DivvyDiary session", "person", k.PersonID, "err", err)
+			slog.Warn("no DivvyDiary session", "user", k.UserID, "err", err)
 			continue
 		}
 		rate := 0.0
@@ -88,7 +88,7 @@ func (r *RootResolver) refreshDividendAnnouncements(ctx context.Context) (int, e
 		if err != nil {
 			continue
 		}
-		if err := r.db.SetDivvyDiaryTaxRate(ctx, persistence.SetDivvyDiaryTaxRateParams{TaxRate: dec, PersonID: k.PersonID}); err != nil {
+		if err := r.db.SetDivvyDiaryTaxRate(ctx, persistence.SetDivvyDiaryTaxRateParams{TaxRate: dec, UserID: k.UserID}); err != nil {
 			return len(done), err
 		}
 	}
@@ -210,9 +210,13 @@ func (r *RootResolver) AnnouncedDividends(ctx context.Context, args struct{ From
 			bySecurity[tx.SecurityID.String] = append(bySecurity[tx.SecurityID.String], tx)
 		}
 	}
-	taxRate, err := r.db.GetDivvyDiaryTaxRate(ctx, person.ID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
+	// The tax rate of the signed-in login's DivvyDiary account, if any.
+	var taxRate persistence.Decimal
+	if user, err := auth.UserFromContext(ctx); err == nil {
+		taxRate, err = r.db.GetDivvyDiaryTaxRate(ctx, user.ID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 	}
 	rates := &quoteCache{ctx: ctx, db: r.db, listings: map[string]*persistence.Listing{}, quotes: map[string][]*persistence.Quote{}, rates: map[string][]*persistence.FxRate{}}
 	now := time.Now()

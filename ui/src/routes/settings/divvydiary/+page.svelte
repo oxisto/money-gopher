@@ -70,7 +70,8 @@
 	<h1 class="text-lg font-semibold">DivvyDiary</h1>
 	<p class="text-[13px] text-muted">
 		Keep your depots in DivvyDiary up to date: each one sends its positions, purchase prices and trades to a
-		DivvyDiary portfolio. For the person you have selected.
+		DivvyDiary portfolio. The key belongs to your login and serves every person you can see; the depots below
+		are those of the person you have selected.
 	</p>
 </div>
 
@@ -79,7 +80,7 @@
 		{#if data.divvyDiary.configured}
 			<div class="flex flex-wrap items-center gap-3 text-sm">
 				<span class="text-pos">Connected.</span>
-				<span class="flex-1 text-muted">The key is stored on the server and never shown again.</span>
+				<span class="flex-1 text-muted">For every person of your login. The key is stored on the server and never shown again.</span>
 				<Button variant="secondary" onclick={removeKey}>Remove key</Button>
 			</div>
 		{:else}
@@ -102,7 +103,7 @@
 				</div>
 			</form>
 		{/if}
-		<ErrorNote message={keyError} />
+		<ErrorNote message={keyError ?? data.divvyDiary.error ?? null} />
 	</Panel>
 
 	{#if data.divvyDiary.configured}

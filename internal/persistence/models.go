@@ -34,8 +34,8 @@ type DividendAnnouncement struct {
 	FetchedAt  time.Time
 }
 
-type DivvydiaryKey struct {
-	PersonID  string
+type DivvydiaryUserKey struct {
+	UserID    string
 	ApiKey    string
 	CreatedAt time.Time
 	TaxRate   Decimal
