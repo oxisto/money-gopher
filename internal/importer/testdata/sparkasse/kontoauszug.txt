@@ -1,0 +1,36 @@
+S Sparkasse
+Sparkasse Musterstadt
+   Musterstadt
+   Herrn und Frau
+   Max Mustermann
+   Erika Mustermann
+   Musterweg 1
+   12345 Musterstadt
+                                                                                                                       5. Mai 2025
+   Kontoauszug 2/2025                                                                                                 Seite 1 von 2
+   Girokonto 12345678, DE00 1234 5678 9012 3456 78
+   Datum      Erläuterung                                                                                              Betrag EUR
+              Kontostand am 31.03.2025, Auszug Nr. 1                                                                          0,00
+   08.04.2025 GutschriftÜberweis                                                                                       200.000,00
+                   Max Mustermann Uebertrag
+   10.04.2025 Darlehnsauszahlung                                                                                       150.000,00
+                   Max Mustermann Erika Mustermann Darlehensvalutierung
+   11.04.2025 Überweis.Schalterserv                                                                                   -349.950,00
+                   Muster Bau GmbH 2. KP-Rate Rechnung G-2025 01 Haus 1.1,
+                   Bauweg 2, Musterstadt
+   Sparkasse Musterstadt              Vorstand:                           Telefon +49 1234 56-0
+   Hauptstraße 1                      Dr. Max Muster (Vorsitz)            Fax +49 1234 56-7890
+S Sparkasse
+   Kontoauszug 2/2025                                                                                                 Seite 2 von 2
+   Girokonto 12345678, DE00 1234 5678 9012 3456 78, Max Mustermann Erika Mustermann
+   Datum      Erläuterung                                                                                              Betrag EUR
+   30.06.2025 Abrechnung 30.06.2025 / Wert: 01.07.2025                                                                      -4,95
+                   siehe Anlage Nr. 1
+   30.06.2025 Abrechnung 30.06.2025                                                                                          0,00
+                   siehe Anlage Nr. 1
+   15.07.2025 Überweisung entgeltfr                                                                                         -45,05
+                   Max Mustermann Restguthaben
+                  Kontostand am 15.07.2025 um 20:05 Uhr                                                                       0,00
+   Rechnungsabschluss:                                                                                                 Anlage         1
+         Kontostand in EUR am 30.06.2025                                                                     45,05 +
+         Abrechnung 30.06.2025                                                                                     4,95-
