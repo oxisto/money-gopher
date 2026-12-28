@@ -83,3 +83,14 @@ FROM
     cash_accounts
 WHERE
     id = ?;
+
+-- name: SetCashAccountLoanTerms :one
+UPDATE cash_accounts
+SET
+    loan_type = ?,
+    loan_rate = ?,
+    loan_payment = ?,
+    loan_until = ?
+WHERE
+    id = ?
+    AND person_id = ? RETURNING *;

@@ -32,6 +32,10 @@ type CashAccount struct {
 	EstimatedBalance sql.NullInt64
 	EstimatedAt      sql.NullTime
 	Reference        sql.NullString
+	LoanType         sql.NullString
+	LoanRate         Decimal
+	LoanPayment      sql.NullInt64
+	LoanUntil        sql.NullTime
 }
 
 type DividendAnnouncement struct {
