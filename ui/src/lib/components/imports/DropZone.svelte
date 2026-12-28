@@ -22,9 +22,9 @@
 	// Choosing or dropping files uploads them right away; there is nothing
 	// else to fill in, so a separate Upload button would only be a detour.
 	async function upload(files: FileList | File[]) {
-		const list = [...files].filter((f) => /\.(pdf|csv)$/i.test(f.name));
+		const list = [...files].filter((f) => /\.(pdf|csv|xml)$/i.test(f.name));
 		if (list.length === 0) {
-			error = 'Only PDF and CSV files can be imported.';
+			error = 'Only PDF, CSV and XML files can be imported.';
 			return;
 		}
 		error = null;
@@ -73,7 +73,7 @@
 			</span>
 		{:else}
 			<span class="block font-medium">
-				Drop PDFs here, or <span class="text-accent-fg underline">browse</span>
+				Drop statements here, or <span class="text-accent-fg underline">browse</span>
 			</span>
 			<span class="block text-xs text-muted">As many as you like. Nothing is booked until you confirm it.</span>
 		{/if}
@@ -81,12 +81,13 @@
 	<span class="flex flex-wrap gap-1.5 text-xs">
 		<span class="rounded-full border border-line bg-surface px-2 py-0.5">ING securities statements</span>
 		<span class="rounded-full border border-line bg-surface px-2 py-0.5">ING Kontoauszug</span>
+		<span class="rounded-full border border-line bg-surface px-2 py-0.5">CAMT (XML)</span>
 		<span class="rounded-full border border-line bg-surface px-2 py-0.5">CSV</span>
 	</span>
 	<input
 		type="file"
 		multiple
-		accept=".csv,.pdf,text/csv,application/pdf"
+		accept=".csv,.pdf,.xml,text/csv,application/pdf,application/xml,text/xml"
 		class="sr-only"
 		disabled={progress !== null}
 		onchange={(e) => {

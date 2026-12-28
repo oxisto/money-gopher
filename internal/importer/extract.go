@@ -69,12 +69,13 @@ func (p *PDFToText) Extract(ctx context.Context, data []byte) (string, error) {
 	return out.String(), nil
 }
 
-// PlainText passes text-based files (CSV, plain text) through unchanged.
+// PlainText passes text-based files (CSV, XML, plain text) through unchanged.
 type PlainText struct{}
 
 func (PlainText) Supports(contentType string) bool {
 	return strings.HasPrefix(contentType, "text/") ||
-		strings.HasPrefix(contentType, "application/csv")
+		strings.HasPrefix(contentType, "application/csv") ||
+		strings.HasPrefix(contentType, "application/xml")
 }
 
 func (PlainText) Extract(_ context.Context, data []byte) (string, error) {

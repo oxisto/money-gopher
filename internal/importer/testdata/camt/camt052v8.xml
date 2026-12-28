@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.08">
+  <BkToCstmrAcctRpt>
+    <GrpHdr><MsgId>TEST-1</MsgId><CreDtTm>2026-01-30T08:00:00+01:00</CreDtTm></GrpHdr>
+    <Rpt>
+      <Id>TEST-1-1</Id>
+      <Acct><Id><IBAN>DE00123456789012345678</IBAN></Id><Ccy>EUR</Ccy></Acct>
+      <Ntry>
+        <Amt Ccy="EUR">412.50</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-01-30</Dt></BookgDt>
+        <ValDt><Dt>2026-01-30</Dt></ValDt>
+        <BkTxCd><Domn><Cd>LDAS</Cd><Fmly><Cd>MDOP</Cd><SubFmlyCd>NCHG</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><Amt Ccy="EUR">412.50</Amt></TxDtls></NtryDtls>
+        <AddtlNtryInf>DARLEHENSZINSEN</AddtlNtryInf>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">1500.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-01-15</Dt></BookgDt>
+        <ValDt><Dt>2026-01-15</Dt></ValDt>
+        <NtryDtls>
+          <TxDtls>
+            <Amt Ccy="EUR">1500.00</Amt>
+            <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
+            <RltdPties>
+              <Dbtr><Pty><Nm>Max Mustermann</Nm></Pty></Dbtr>
+              <Cdtr><Pty><Nm>Musterbank</Nm></Pty></Cdtr>
+            </RltdPties>
+            <RmtInf><Ustrd>Rate Januar</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+        <AddtlNtryInf>ECHTZEIT-GUTSCHRIFT</AddtlNtryInf>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">99.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>PDNG</Cd></Sts>
+        <BookgDt><Dt>2026-01-31</Dt></BookgDt>
+        <AddtlNtryInf>GUTSCHRIFT</AddtlNtryInf>
+      </Ntry>
+    </Rpt>
+  </BkToCstmrAcctRpt>
+</Document>
