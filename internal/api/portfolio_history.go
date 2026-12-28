@@ -25,11 +25,12 @@ func (r *PortfolioPointResolver) PurchaseValue() Money { return money(r.purchase
 
 // History resolves Portfolio.history: the depot's market value and the
 // purchase value of what it held, at points evenly spread over the
-// period, the last one now. Each point values the positions held then
+// period, the last one at the given time or now. Each point values the positions held then
 // at the newest quote at or before it.
 func (r *PortfolioResolver) History(ctx context.Context, args struct {
 	Period string
 	Points int32
+	At     *graphql.Time
 }) ([]*PortfolioPointResolver, error) {
 	if args.Points < 2 || args.Points > 365 {
 		return nil, fmt.Errorf("points must be between 2 and 365, got %d", args.Points)
@@ -45,6 +46,9 @@ func (r *PortfolioResolver) History(ctx context.Context, args struct {
 		}
 	}
 	to := time.Now()
+	if args.At != nil {
+		to = args.At.Time
+	}
 	from, err := periodStart(args.Period, to, first)
 	if err != nil {
 		return nil, err

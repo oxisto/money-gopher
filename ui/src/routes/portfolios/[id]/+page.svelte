@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { refreshAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import HoldingsTable, { holdingsOf } from '#lib/components/holdings/HoldingsTable.svelte';
-	import PortfolioHistory from '#lib/components/holdings/PortfolioHistory.svelte';
+	import PortfolioHistory, { type Period, type PeriodReturns } from '#lib/components/holdings/PortfolioHistory.svelte';
 	import TransactionForm from '#lib/components/TransactionForm.svelte';
 	import ActivityFeed from '#lib/components/activity/ActivityFeed.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
@@ -18,6 +19,32 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	// The chart's range and the date the page shows (?asOf=, today when
+	// absent). The figures are as of that date: positions and values then,
+	// the return over the range ending then.
+	let period = $state<Period>('ONE_YEAR');
+	let periodReturns = $state<PeriodReturns | null>(null);
+	const rangeName: Record<Period, [string, string]> = {
+		ONE_WEEK: ['past week', '1 week'],
+		ONE_MONTH: ['past month', '1 month'],
+		SIX_MONTHS: ['past 6 months', '6 months'],
+		YEAR_TO_DATE: ['since Jan 1', 'year to date'],
+		ONE_YEAR: ['past year', '1 year'],
+		ALL_TIME: ['all time', 'all time']
+	};
+	const asOfLabel = $derived(
+		data.asOf ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(`${data.asOf}T12:00:00`)) : null
+	);
+	const returnLabel = $derived(
+		asOfLabel ? `Return, ${rangeName[period][1]} to ${asOfLabel}` : `Return, ${rangeName[period][0]}`
+	);
+	function travel(date: string | null) {
+		const params = new URLSearchParams(page.url.search);
+		if (date) params.set('asOf', date);
+		else params.delete('asOf');
+		goto(params.size ? `?${params}` : page.url.pathname, { reset: false });
+	}
 
 	let tab = $state<'holdings' | 'transactions' | 'return'>('holdings');
 	// Valuation has no period; the return does. Three are fetched, one shows.
@@ -120,6 +147,12 @@
 	</Dialog>
 
 	<div class="flex flex-col gap-6">
+		{#if asOfLabel}
+			<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/5 px-4 py-2.5 text-sm">
+				<span>Showing this depot as of <strong>{asOfLabel}</strong>: what it held then, at that day's prices.</span>
+				<Button variant="secondary" onclick={() => travel(null)}>Back to today</Button>
+			</div>
+		{/if}
 		<StatStrip
 			stats={[
 				{
@@ -135,15 +168,15 @@
 					tone: toneOf(snap.totalProfitOrLoss.amount)
 				},
 				{
-					label: 'Return, all time',
-					value: formatSignedMoney(snap.allTime.total),
-					sub: `${formatPercent(snap.allTime.timeWeightedReturn)} time-weighted`,
-					tone: toneOf(snap.allTime.total.amount)
+					label: periodReturns ? returnLabel : 'Return, all time',
+					value: formatSignedMoney((periodReturns ?? snap.allTime).total),
+					sub: `${formatPercent((periodReturns ?? snap.allTime).timeWeightedReturn)} time-weighted`,
+					tone: toneOf((periodReturns ?? snap.allTime).total.amount)
 				}
 			]}
 		/>
 
-		<PortfolioHistory portfolioID={portfolio.id} />
+		<PortfolioHistory portfolioID={portfolio.id} at={data.asOf} onpick={travel} bind:period bind:returns={periodReturns} />
 
 		<Segmented
 			label="View"

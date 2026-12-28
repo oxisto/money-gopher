@@ -150,9 +150,10 @@ type Portfolio {
   divvyDiaryPortfolioID: ID
   """
   The depot's value over the period: market value and the purchase value
-  of what it held, at points spread evenly, the last one now.
+  of what it held, at points spread evenly over the period ending at
+  `at`, or now.
   """
-  history(period: Period!, points: Int = 90): [PortfolioPoint!]!
+  history(period: Period!, points: Int = 90, at: Time): [PortfolioPoint!]!
 }
 
 type PortfolioPoint {

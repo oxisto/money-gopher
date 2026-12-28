@@ -30,6 +30,17 @@ func TestPortfolioHistory(t *testing.T) {
 	if value(8) != 20000 || cost(8) != 20000 {
 		t.Errorf("after the purchase: value %v cost %v, want 200.00 (no quotes: valued at the purchase price)", value(8), cost(8))
 	}
+	// As of the day after the purchase, the past month ends with the
+	// whole position: nothing sold yet.
+	at := now.AddDate(0, -6, 1).Format(time.RFC3339)
+	past := exec(t, schema, ctx, `query ($p: ID!, $at: Time!) { portfolio(id: $p) { history(period: ONE_MONTH, points: 5, at: $at) { time marketValue { amount } } snapshot(time: $at) { returns(period: ONE_MONTH) { to } } } }`, map[string]any{"p": portfolio, "at": at})["portfolio"].(map[string]any)
+	pastPoints := past["history"].([]any)
+	if v := pastPoints[4].(map[string]any)["marketValue"].(map[string]any)["amount"].(float64); v != 20000 {
+		t.Errorf("as of the day after the purchase: value %v, want 200.00", v)
+	}
+	if got := pastPoints[4].(map[string]any)["time"]; got != at {
+		t.Errorf("history as of %s ends at %v", at, got)
+	}
 	if last := len(points) - 1; value(last) != 12000 || cost(last) != 12000 {
 		t.Errorf("now, after selling 4: value %v cost %v, want 120.00", value(last), cost(last))
 	}
