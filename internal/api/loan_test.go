@@ -64,3 +64,41 @@ func TestLoanRepayment(t *testing.T) {
 		t.Errorf("cleared terms = %v", acct)
 	}
 }
+
+// TestLoanSondertilgung pays more than the instalment one month: that is
+// a Sondertilgung, it counts as repaid, and asking what a yearly one would
+// do pays the loan off sooner with less interest.
+func TestLoanSondertilgung(t *testing.T) {
+	schema, ctx := newTestSchema(t)
+	h := transferHelpers{t, schema, ctx}
+	loan := h.account("Kredit", "LOAN", nil)
+	book := func(typ, day string, delta int) {
+		exec(t, schema, ctx, `mutation ($typ: TransactionType!, $acct: ID!, $time: Time!, $delta: Int!) {
+			createTransaction(input: { type: $typ, time: $time, currency: "EUR", cashAccountID: $acct, cashDelta: $delta }) { id }
+		}`, map[string]any{"typ": typ, "acct": loan, "time": day + "T00:00:00Z", "delta": delta})
+	}
+	book("WITHDRAW_CASH", "2026-09-10", -10000000)
+	book("DEPOSIT_CASH", "2026-10-30", 100000)
+	book("DEPOSIT_CASH", "2026-10-30", 500000) // the Sondertilgung
+	book("INTEREST", "2026-10-31", -30000)
+	exec(t, schema, ctx, `mutation ($id: ID!) { setLoanTerms(accountID: $id, terms: { type: ANNUITY, rate: "3.6", payment: 100000 }) { id } }`, map[string]any{"id": loan})
+
+	q := `query ($id: ID!, $x: Int) { cashAccount(id: $id) { repayment(extraPerYear: $x) {
+		months { extra { amount } repayment { amount } } repaid { amount } interestPaid { amount }
+		payoffMonth baselinePayoffMonth forecastInterest { amount } baselineInterest { amount } } } }`
+	rep := exec(t, schema, ctx, q, map[string]any{"id": loan})["cashAccount"].(map[string]any)["repayment"].(map[string]any)
+	months := rep["months"].([]any)
+	oct := months[len(months)-1].(map[string]any)
+	if oct["extra"].(map[string]any)["amount"] != 500000.0 || oct["repayment"].(map[string]any)["amount"] != 570000.0 {
+		t.Errorf("October = %v, want a 5,000.00 Sondertilgung in 5,700.00 repaid", oct)
+	}
+	if rep["repaid"].(map[string]any)["amount"] != 570000.0 || rep["interestPaid"].(map[string]any)["amount"] != 30000.0 || rep["baselinePayoffMonth"] != nil {
+		t.Errorf("totals = %v", rep)
+	}
+
+	rep = exec(t, schema, ctx, q, map[string]any{"id": loan, "x": 500000})["cashAccount"].(map[string]any)["repayment"].(map[string]any)
+	if rep["baselinePayoffMonth"] == nil || rep["payoffMonth"].(string) >= rep["baselinePayoffMonth"].(string) ||
+		rep["forecastInterest"].(map[string]any)["amount"].(float64) >= rep["baselineInterest"].(map[string]any)["amount"].(float64) {
+		t.Errorf("what if = payoff %v vs %v, interest %v vs %v: want sooner and less", rep["payoffMonth"], rep["baselinePayoffMonth"], rep["forecastInterest"], rep["baselineInterest"])
+	}
+}

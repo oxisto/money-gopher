@@ -14,16 +14,21 @@
 	let { accountID, currency }: { accountID: string; currency: string } = $props();
 
 	const Repayment = graphql(`
-		query LoanRepayment($id: ID!) {
+		query LoanRepayment($id: ID!, $extra: Int, $extraMonth: Int) {
 			cashAccount(id: $id) {
 				loanTerms { type rate payment { amount currency } until }
-				repayment {
-					months { month paid { amount } interest { amount } fees { amount } repayment { amount } payout { amount } debt { amount } }
-					forecast { month paid { amount } interest { amount } repayment { amount } debt { amount } }
+				repayment(extraPerYear: $extra, extraMonth: $extraMonth) {
+					months { month paid { amount } interest { amount } fees { amount } repayment { amount } extra { amount } payout { amount } debt { amount } }
+					forecast { month paid { amount } interest { amount } repayment { amount } extra { amount } debt { amount } }
 					impliedRate
 					debtAtUntil { amount currency }
 					payoffMonth
 					neverPaidOff
+					repaid { amount }
+					interestPaid { amount }
+					forecastInterest { amount }
+					baselinePayoffMonth
+					baselineInterest { amount }
 				}
 			}
 		}
@@ -34,9 +39,17 @@
 		}
 	`);
 
+	// "What if": a Sondertilgung every year, for the forecast only.
+	let whatIf = $state('');
+	let whatIfMonth = $state(12);
+	const whatIfAmount = $derived.by(() => {
+		const a = parseAmount(whatIf);
+		return a && a > 0 ? a : null;
+	});
+
 	type Data = Awaited<ReturnType<typeof load>>;
 	async function load() {
-		return (await query(Repayment, { id: accountID })).cashAccount;
+		return (await query(Repayment, { id: accountID, extra: whatIfAmount, extraMonth: whatIfMonth })).cashAccount;
 	}
 
 	let data = $state<Data | null>(null);
@@ -51,6 +64,8 @@
 	}
 	$effect(() => {
 		void accountID;
+		void whatIfAmount;
+		void whatIfMonth;
 		refresh();
 	});
 
@@ -126,15 +141,32 @@
 		for (let i = ms.length - 1; i >= 0; i--) if (ms[i].paid.amount > 0) return ms[i];
 		return null;
 	});
+	const thisYear = new Date().getFullYear();
+	const extraThisYear = $derived(
+		(rep?.months ?? []).filter((m) => new Date(m.month).getUTCFullYear() === thisYear).reduce((n, m) => n + m.extra.amount, 0)
+	);
+	const extraTotal = $derived((rep?.months ?? []).reduce((n, m) => n + m.extra.amount, 0));
 	const stats = $derived.by(() => {
 		if (!rep) return [];
 		const out: { label: string; value: string; sub?: string; tone?: string }[] = [];
+		out.push({
+			label: 'Repaid so far',
+			value: money(rep.repaid.amount),
+			sub: `${money(rep.interestPaid.amount)} interest paid`
+		});
+		if (terms?.type === 'ANNUITY' || extraTotal > 0) {
+			out.push({
+				label: `Sondertilgungen ${thisYear}`,
+				value: money(extraThisYear),
+				sub: `${money(extraTotal)} in all`
+			});
+		}
 		if (last) {
 			out.push({
-				label: `Repaid in ${month(last.month)}`,
-				value: money(last.repayment.amount),
-				sub: `of ${money(last.paid.amount)} paid · ${money(last.interest.amount)} interest`,
-				tone: last.repayment.amount < 0 ? 'text-neg' : undefined
+				label: `Principal in ${month(last.month)}`,
+				value: money(last.repayment.amount - last.extra.amount),
+				sub: `of ${money(last.paid.amount - last.extra.amount)} instalment · ${money(last.interest.amount)} interest`,
+				tone: last.repayment.amount - last.extra.amount < 0 ? 'text-neg' : undefined
 			});
 		}
 		if (terms) {
@@ -161,11 +193,18 @@
 			});
 		}
 		if (terms?.type === 'ANNUITY') {
-			out.push(
-				rep.neverPaidOff
-					? { label: 'Paid off', value: 'never', sub: 'the instalment does not cover the interest', tone: 'text-neg' }
-					: { label: 'Paid off', value: rep.payoffMonth ? month(rep.payoffMonth) : '—', sub: 'at these terms' }
-			);
+			if (rep.neverPaidOff) {
+				out.push({ label: 'Paid off', value: 'never', sub: 'the instalment does not cover the interest', tone: 'text-neg' });
+			} else if (rep.baselinePayoffMonth && rep.baselineInterest) {
+				out.push({
+					label: 'Paid off, with the Sondertilgung',
+					value: rep.payoffMonth ? month(rep.payoffMonth) : '—',
+					sub: `instead of ${month(rep.baselinePayoffMonth)} · ${money(rep.baselineInterest.amount - rep.forecastInterest.amount)} less interest`,
+					tone: 'text-pos'
+				});
+			} else {
+				out.push({ label: 'Paid off', value: rep.payoffMonth ? month(rep.payoffMonth) : '—', sub: 'at these terms, without Sondertilgungen' });
+			}
 		}
 		return out;
 	});
@@ -208,13 +247,14 @@
 	// The table: the last twelve months, then the forecast by year.
 	const recent = $derived((rep?.months ?? []).slice(-12).reverse());
 	const years = $derived.by(() => {
-		const by = new Map<number, { year: number; paid: number; interest: number; repayment: number; debt: number }>();
+		const by = new Map<number, { year: number; paid: number; interest: number; repayment: number; extra: number; debt: number }>();
 		for (const m of rep?.forecast ?? []) {
 			const year = new Date(m.month).getUTCFullYear();
-			const row = by.get(year) ?? { year, paid: 0, interest: 0, repayment: 0, debt: 0 };
-			row.paid += m.paid.amount;
+			const row = by.get(year) ?? { year, paid: 0, interest: 0, repayment: 0, extra: 0, debt: 0 };
+			row.paid += m.paid.amount - m.extra.amount;
 			row.interest += m.interest.amount;
-			row.repayment += m.repayment.amount;
+			row.repayment += m.repayment.amount - m.extra.amount;
+			row.extra += m.extra.amount;
 			row.debt = m.debt.amount;
 			by.set(year, row);
 		}
@@ -322,9 +362,12 @@
 							>
 								<div class="mb-1 font-medium">{month(hovered.t)}{hovered.forecast ? ' · forecast' : ''}</div>
 								<div class="flex justify-between gap-3"><span class="text-muted">Owed</span>{money(hovered.debt)}</div>
-								<div class="flex justify-between gap-3"><span class="text-muted">Paid</span>{money(hovered.m.paid.amount)}</div>
+								<div class="flex justify-between gap-3"><span class="text-muted">Instalment</span>{money(hovered.m.paid.amount - hovered.m.extra.amount)}</div>
 								<div class="flex justify-between gap-3"><span class="text-muted">Interest</span>{money(hovered.m.interest.amount)}</div>
-								<div class="flex justify-between gap-3"><span class="text-muted">Repaid</span>{money(hovered.m.repayment.amount)}</div>
+								<div class="flex justify-between gap-3"><span class="text-muted">Principal</span>{money(hovered.m.repayment.amount - hovered.m.extra.amount)}</div>
+								{#if hovered.m.extra.amount}
+									<div class="flex justify-between gap-3"><span class="text-muted">Sondertilgung</span>{money(hovered.m.extra.amount)}</div>
+								{/if}
 							</div>
 						{/if}
 					</div>
@@ -348,15 +391,16 @@
 			<Panel title="Months so far">
 				<table class="num w-full text-[13px]">
 					<thead class="text-left text-xs text-muted">
-						<tr><th class="py-1.5 font-normal">Month</th><th class="text-right font-normal">Paid</th><th class="text-right font-normal">Interest</th><th class="text-right font-normal">Repaid</th><th class="text-right font-normal">Owed</th></tr>
+						<tr><th class="py-1.5 font-normal">Month</th><th class="text-right font-normal">Instalment</th><th class="text-right font-normal">Interest</th><th class="text-right font-normal">Principal</th><th class="text-right font-normal">Sondertilgung</th><th class="text-right font-normal">Owed</th></tr>
 					</thead>
 					<tbody class="divide-y divide-line">
 						{#each recent as m (m.month)}
 							<tr>
 								<td class="py-1.5">{month(m.month)}{#if m.payout.amount}<span class="ml-1.5 text-xs text-muted">paid out {money(m.payout.amount)}</span>{/if}</td>
-								<td class="text-right">{money(m.paid.amount)}</td>
+								<td class="text-right">{money(m.paid.amount - m.extra.amount)}</td>
 								<td class="text-right text-muted">{money(m.interest.amount + m.fees.amount)}</td>
-								<td class="text-right {m.repayment.amount < 0 ? 'text-neg' : ''}">{money(m.repayment.amount)}</td>
+								<td class="text-right {m.repayment.amount - m.extra.amount < 0 ? 'text-neg' : ''}">{money(m.repayment.amount - m.extra.amount)}</td>
+								<td class="text-right">{m.extra.amount ? money(m.extra.amount) : ''}</td>
 								<td class="text-right">{money(m.debt.amount)}</td>
 							</tr>
 						{/each}
@@ -365,11 +409,32 @@
 			</Panel>
 		{/if}
 
+		{#if terms?.type === 'ANNUITY'}
+			<Panel title="What if">
+				<div class="flex flex-wrap items-end gap-3 text-[13px]">
+					<label class="flex flex-col gap-1">
+						<span class="text-muted">A Sondertilgung every year ({currency})</span>
+						<input bind:value={whatIf} inputmode="decimal" placeholder="10.000,00" class="num h-9 w-40 px-3" />
+					</label>
+					<label class="flex flex-col gap-1">
+						<span class="text-muted">in</span>
+						<select bind:value={whatIfMonth} class="h-9 px-2">
+							{#each Array.from({ length: 12 }, (_, i) => i + 1) as m (m)}
+								<option value={m}>{new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2000, m - 1, 1))}</option>
+							{/each}
+						</select>
+					</label>
+					{#if whatIfAmount}<Button variant="secondary" onclick={() => (whatIf = '')}>Clear</Button>{/if}
+				</div>
+				<p class="mt-2 text-xs text-muted">Only for the forecast below: nothing is booked or planned.</p>
+			</Panel>
+		{/if}
+
 		{#if years.length}
 			<Panel title="Ahead, by year">
 				<table class="num w-full text-[13px]">
 					<thead class="text-left text-xs text-muted">
-						<tr><th class="py-1.5 font-normal">Year</th><th class="text-right font-normal">Paid</th><th class="text-right font-normal">Interest</th><th class="text-right font-normal">Repaid</th><th class="text-right font-normal">Owed at its end</th></tr>
+						<tr><th class="py-1.5 font-normal">Year</th><th class="text-right font-normal">Instalments</th><th class="text-right font-normal">Interest</th><th class="text-right font-normal">Principal</th>{#if whatIfAmount}<th class="text-right font-normal">Sondertilgung</th>{/if}<th class="text-right font-normal">Owed at its end</th></tr>
 					</thead>
 					<tbody class="divide-y divide-line">
 						{#each years as y (y.year)}
@@ -378,6 +443,7 @@
 								<td class="text-right">{money(y.paid)}</td>
 								<td class="text-right text-muted">{money(y.interest)}</td>
 								<td class="text-right">{money(y.repayment)}</td>
+								{#if whatIfAmount}<td class="text-right">{y.extra ? money(y.extra) : ''}</td>{/if}
 								<td class="text-right">{money(y.debt)}</td>
 							</tr>
 						{/each}

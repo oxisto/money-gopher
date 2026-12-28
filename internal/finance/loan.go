@@ -8,7 +8,8 @@ import (
 )
 
 // LoanMonth is one month of a loan: what was paid in, what of it went to
-// interest and fees, what reduced the debt, what was paid out, and the
+// interest and fees, what reduced the debt (the principal, Extra of it
+// paid beyond the instalment: a Sondertilgung), what was paid out, and the
 // debt left at its end. All amounts are positive minor units.
 type LoanMonth struct {
 	Month     time.Time
@@ -16,8 +17,19 @@ type LoanMonth struct {
 	Interest  int64
 	Fees      int64
 	Repayment int64
+	Extra     int64
 	Payout    int64
 	Debt      int64
+}
+
+// SplitExtra marks what of each month's payments went beyond an annuity's
+// instalment as a Sondertilgung.
+func SplitExtra(months []LoanMonth, payment int64) {
+	for i := range months {
+		if extra := months[i].Paid - payment; extra > 0 && payment > 0 {
+			months[i].Extra = extra
+		}
+	}
 }
 
 // LoanActuals groups a loan account's bookings by month. Payments in are
@@ -59,24 +71,38 @@ func LoanActuals(txs []*persistence.Transaction) []LoanMonth {
 // repays it. It stops when the debt is paid off or after max months; ok
 // is false when the instalment does not even cover the interest, so the
 // loan would never be paid off.
-func LoanForecast(debt int64, after time.Time, ratePercent persistence.Decimal, payment int64, max int) (months []LoanMonth, ok bool) {
+//
+// extra, when not nil, is a Sondertilgung to pay on top in a month.
+func LoanForecast(debt int64, after time.Time, ratePercent persistence.Decimal, payment int64, extra func(time.Time) int64, max int) (months []LoanMonth, ok bool) {
 	month := monthOf(after)
 	for i := 0; i < max && debt > 0; i++ {
 		month = month.AddDate(0, 1, 0)
 		interest := persistence.NewDecimalFromInt64(debt).Mul(ratePercent).DivInt(1200).RoundToInt64()
-		repayment := payment - interest
-		if repayment <= 0 {
+		if payment-interest <= 0 {
 			return months, false
 		}
-		paid := payment
+		var x int64
+		if extra != nil {
+			x = extra(month)
+		}
+		paid := payment + x
+		repayment := paid - interest
 		if repayment > debt {
 			repayment = debt
 			paid = debt + interest
+			x = max64(0, paid-payment)
 		}
 		debt -= repayment
-		months = append(months, LoanMonth{Month: month, Paid: paid, Interest: interest, Repayment: repayment, Debt: debt})
+		months = append(months, LoanMonth{Month: month, Paid: paid, Interest: interest, Repayment: repayment, Extra: x, Debt: debt})
 	}
 	return months, true
+}
+
+func max64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 // ImpliedRate is the nominal yearly rate (in percent) the interest of a
