@@ -1,3 +1,4 @@
+import { endOfDay } from '#lib/components/holdings/PortfolioHistory.svelte';
 import { graphql, query } from '#lib/graphql/client.js';
 import { ActivityTransaction, HoldingPosition } from '#lib/graphql/documents.js';
 import type { PageLoad } from './$types';
@@ -17,12 +18,12 @@ const ReturnsFields = graphql(`
 
 const PortfolioDetail = graphql(
 	`
-		query PortfolioDetail($id: ID!) {
+		query PortfolioDetail($id: ID!, $at: Time) {
 			portfolio(id: $id) {
 				id
 				displayName
 				cashAccount { id displayName }
-				snapshot {
+				snapshot(time: $at) {
 					totalPurchaseValue { amount currency }
 					totalMarketValue { amount currency }
 					totalProfitOrLoss { amount currency }
@@ -44,5 +45,9 @@ const PortfolioDetail = graphql(
 	[HoldingPosition, ActivityTransaction, ReturnsFields]
 );
 
-export const load: PageLoad = async ({ fetch, params }) =>
-	query(PortfolioDetail, { id: params.id }, fetch);
+// ?asOf=YYYY-MM-DD shows the depot as it was at the end of that day.
+export const load: PageLoad = async ({ fetch, params, url }) => {
+	const asOf = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('asOf') ?? '') ? url.searchParams.get('asOf') : null;
+	const data = await query(PortfolioDetail, { id: params.id, at: asOf ? endOfDay(asOf) : null }, fetch);
+	return { ...data, asOf };
+};

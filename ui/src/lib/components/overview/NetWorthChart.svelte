@@ -12,6 +12,7 @@
 	// The labels default to the net worth's; a depot names its own lines.
 	let {
 		points,
+		onpick,
 		labels = {
 			value: 'Net worth',
 			invested: 'Invested',
@@ -21,6 +22,8 @@
 		}
 	}: {
 		points: Point[];
+		/** Called with a point's time when the chart is clicked there. */
+		onpick?: (time: Date) => void;
 		labels?: { value: string; invested: string; investedLegend: string; difference: string; aria: string };
 	} = $props();
 
@@ -79,7 +82,7 @@
 
 	let hover = $state<number | null>(null);
 
-	function track(event: PointerEvent) {
+	function track(event: MouseEvent) {
 		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
 		const f = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
 		hover = Math.round(f * (points.length - 1));
@@ -91,11 +94,16 @@
 
 <div class="flex flex-col gap-2">
 	<div
-		class="relative h-[260px] touch-none"
+		class="relative h-[260px] touch-none {onpick ? 'cursor-pointer' : ''}"
 		role="img"
 		aria-label={labels.aria}
 		onpointermove={track}
 		onpointerleave={() => (hover = null)}
+		onclick={(e) => {
+			if (!onpick) return;
+			track(e);
+			if (hover !== null) onpick(points[hover].time);
+		}}
 	>
 		<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class="block h-full w-full" aria-hidden="true">
 			{#each [PAD, H / 2, H - PAD] as gy (gy)}
