@@ -148,6 +148,19 @@ type Portfolio {
   snapshot(time: Time): PortfolioSnapshot!
   "The DivvyDiary portfolio this depot is uploaded to, if any."
   divvyDiaryPortfolioID: ID
+  """
+  The depot's value over the period: market value and the purchase value
+  of what it held, at points spread evenly, the last one now.
+  """
+  history(period: Period!, points: Int = 90): [PortfolioPoint!]!
+}
+
+type PortfolioPoint {
+  time: Time!
+  "What the positions held then were worth then."
+  marketValue: Money!
+  "What those positions cost."
+  purchaseValue: Money!
 }
 
 """

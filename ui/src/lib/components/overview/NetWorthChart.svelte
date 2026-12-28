@@ -9,7 +9,20 @@
 		estimated?: Money;
 	}
 
-	let { points }: { points: Point[] } = $props();
+	// The labels default to the net worth's; a depot names its own lines.
+	let {
+		points,
+		labels = {
+			value: 'Net worth',
+			invested: 'Invested',
+			investedLegend: 'Invested (deposits − withdrawals)',
+			difference: 'Earned',
+			aria: 'Net worth over time, compared with invested capital'
+		}
+	}: {
+		points: Point[];
+		labels?: { value: string; invested: string; investedLegend: string; difference: string; aria: string };
+	} = $props();
 
 	// The SVG is stretched to the container (preserveAspectRatio="none"), so
 	// it is drawn in a fixed 1000×H box; anything that must not stretch —
@@ -80,7 +93,7 @@
 	<div
 		class="relative h-[260px] touch-none"
 		role="img"
-		aria-label="Net worth over time, compared with invested capital"
+		aria-label={labels.aria}
 		onpointermove={track}
 		onpointerleave={() => (hover = null)}
 	>
@@ -123,7 +136,7 @@
 			>
 				<div class="mb-1 font-medium">{dateFmt.format(hovered.time)}</div>
 				<div class="flex justify-between gap-3">
-					<span class="text-muted">Net worth</span>{formatMoney(hovered.netWorth)}
+					<span class="text-muted">{labels.value}</span>{formatMoney(hovered.netWorth)}
 				</div>
 				{#if hovered.estimated?.amount}
 					<div class="flex justify-between gap-3">
@@ -131,10 +144,10 @@
 					</div>
 				{/if}
 				<div class="flex justify-between gap-3">
-					<span class="text-muted">Invested</span>{formatMoney(hovered.invested)}
+					<span class="text-muted">{labels.invested}</span>{formatMoney(hovered.invested)}
 				</div>
 				<div class="flex justify-between gap-3">
-					<span class="text-muted">Earned</span>
+					<span class="text-muted">{labels.difference}</span>
 					<span class={hovered.netWorth.amount < hovered.invested.amount ? 'text-neg' : 'text-pos'}>
 						{formatMoney({
 							amount: hovered.netWorth.amount - hovered.invested.amount,
@@ -152,14 +165,14 @@
 		{/each}
 	</div>
 	<div class="flex flex-wrap gap-4 text-xs text-muted">
-		<span class="flex items-center gap-1.5"><span class="h-0.5 w-3.5 bg-accent"></span>{hasEstimate ? 'Tracked' : 'Net worth'}</span>
+		<span class="flex items-center gap-1.5"><span class="h-0.5 w-3.5 bg-accent"></span>{hasEstimate ? 'Tracked' : labels.value}</span>
 		{#if hasEstimate}
 			<span class="flex items-center gap-1.5">
 				<span class="h-2.5 w-3.5 rounded-sm bg-gold/30"></span>≈ estimated balances
 			</span>
 		{/if}
 		<span class="flex items-center gap-1.5">
-			<span class="w-3.5 border-t-2 border-dashed border-muted"></span>Invested (deposits − withdrawals)
+			<span class="w-3.5 border-t-2 border-dashed border-muted"></span>{labels.investedLegend}
 		</span>
 	</div>
 </div>
