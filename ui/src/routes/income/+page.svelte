@@ -136,11 +136,18 @@
 		if (selected === null) return null;
 		const m = selected;
 		const paid = entries
-			.filter((e) => e.time.getMonth() === m && e.type !== 'SELL')
-			.map((e) => ({ key: e.id, name: e.asset?.displayName ?? (e.cashAccount?.displayName ?? 'Interest'), amount: e.amount.amount, expected: false, time: e.time }));
+			.filter((e) => e.time.getMonth() === m)
+			.map((e) => ({
+				key: e.id,
+				name: e.type === 'SELL' ? title(e) : (e.asset?.displayName ?? e.cashAccount?.displayName ?? 'Interest'),
+				amount: e.amount.amount,
+				expected: false,
+				sale: e.type === 'SELL',
+				time: e.time
+			}));
 		const due = expected
 			.filter((f) => f.date.getMonth() === m)
-			.map((f) => ({ key: f.key, name: f.name, amount: f.amount.amount, expected: true, time: f.date }));
+			.map((f) => ({ key: f.key, name: f.name, amount: f.amount.amount, expected: true, sale: false, time: f.date }));
 		const rows = [...paid, ...due].sort((a, b) => a.time.getTime() - b.time.getTime());
 		return { name: months[m].name, rows, total: rows.reduce((s, r) => s + r.amount, 0) };
 	});
@@ -282,7 +289,9 @@
 						{#each monthRows.rows as r (r.key)}
 							<li class="flex items-center justify-between gap-3 border-t border-line py-1.5 first:border-t-0 {r.expected ? 'text-muted' : ''}">
 								<span class="truncate">{formatDate(r.time)} · {r.name}</span>
-								<span class="shrink-0">{r.expected ? '≈ ' : ''}{formatMoney(money(r.amount))}</span>
+								<span class="shrink-0 {r.sale ? (r.amount < 0 ? 'text-neg' : 'text-pos') : ''}">
+									{r.expected ? '≈ ' : ''}{r.sale ? formatSignedMoney(money(r.amount)) : formatMoney(money(r.amount))}
+								</span>
 							</li>
 						{/each}
 						<li class="flex justify-between gap-3 border-t border-line pt-1.5 font-semibold">
