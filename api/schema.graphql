@@ -1286,6 +1286,8 @@ input UpdateTransactionInput {
   type: TransactionType
   time: Time
   assetID: ID
+  "The depot of a trade, delivery or dividend."
+  portfolioID: ID
   cashAccountID: ID
   units: Float
   price: Decimal

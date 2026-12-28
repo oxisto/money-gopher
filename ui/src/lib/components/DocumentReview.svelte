@@ -38,6 +38,7 @@
 	interface Portfolio {
 		id: string;
 		displayName: string;
+		cashAccount?: { id: string } | null;
 	}
 	interface CashAccount {
 		id: string;
@@ -86,8 +87,16 @@
 	`);
 
 	// Pre-select the matched cash account if the server found one, otherwise fall back to first.
-	let portfolioID = $state(portfolios[0]?.id ?? '');
 	let cashAccountID = $state(suggestedCashAccount?.id ?? cashAccounts[0]?.id ?? '');
+	// The depot settled through that account, else the first: trades land
+	// where their money moves. Changing the account follows with the depot.
+	const depotOf = (accountID: string) =>
+		portfolios.find((p) => p.cashAccount?.id === accountID)?.id ?? portfolios[0]?.id ?? '';
+	let portfolioID = $state(depotOf(suggestedCashAccount?.id ?? cashAccounts[0]?.id ?? ''));
+	function chooseAccount(accountID: string) {
+		cashAccountID = accountID;
+		portfolioID = depotOf(accountID);
+	}
 
 	// A document that bundles several statements (an LBS year-end bundle:
 	// the Bausparvertrag and the loan) tags each row with the account it
@@ -336,7 +345,7 @@
 					</div>
 				{/each}
 				<div class="flex-1 min-w-[180px]" class:hidden={sections.length > 0}>
-					<SelectField bind:value={cashAccountID} label="Cash account">
+					<SelectField bind:value={() => cashAccountID, chooseAccount} label="Cash account">
 						<option value="">— select —</option>
 						{#each cashAccounts as a (a.id)}
 							<option value={a.id}>{a.displayName} ({a.currency})</option>

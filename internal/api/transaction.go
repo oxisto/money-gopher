@@ -339,6 +339,7 @@ type UpdateTransactionInput struct {
 	Type          *string
 	Time          *graphql.Time
 	AssetID       *graphql.ID
+	PortfolioID   *graphql.ID
 	CashAccountID *graphql.ID
 	Units         *float64
 	Price         *Decimal
@@ -393,6 +394,9 @@ func (r *RootResolver) UpdateTransaction(ctx context.Context, args struct {
 	}
 	if in.AssetID != nil {
 		d.SecurityID = idPtr(in.AssetID)
+	}
+	if in.PortfolioID != nil {
+		d.PortfolioID = idPtr(in.PortfolioID)
 	}
 	if in.CashAccountID != nil {
 		d.CashAccountID = idPtr(in.CashAccountID)
