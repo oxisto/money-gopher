@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AllocationDonut from '#lib/components/overview/AllocationDonut.svelte';
 	import NetWorthChart from '#lib/components/overview/NetWorthChart.svelte';
 	import NewAccountForm from '#lib/components/NewAccountForm.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
@@ -168,6 +169,30 @@
 		return rows.map((r) => ({ ...r, share: r.value / total }));
 	});
 
+	// Allocation by asset class: what everything is worth, grouped the way
+	// the money is spread. Each class keeps its hue whatever else is there;
+	// vehicles and money lent join "Other". Debts are not a slice of what
+	// one owns, so they stand below the chart.
+	const CLASSES: { key: string; label: string; kinds: string[]; color: string }[] = [
+		{ key: 'STOCK', label: 'Stocks', kinds: ['STOCK'], color: 'var(--mg-cat-1)' },
+		{ key: 'ETF', label: 'ETFs', kinds: ['ETF'], color: 'var(--mg-cat-2)' },
+		{ key: 'FUND', label: 'Funds', kinds: ['FUND'], color: 'var(--mg-cat-3)' },
+		{ key: 'BOND', label: 'Bonds', kinds: ['BOND'], color: 'var(--mg-cat-4)' },
+		{ key: 'PROPERTY', label: 'Property', kinds: ['PROPERTY'], color: 'var(--mg-cat-5)' },
+		{ key: 'CASH', label: 'Cash', kinds: ['CASH'], color: 'var(--mg-cat-6)' },
+		{ key: 'OTHER', label: 'Other', kinds: ['OTHER', 'VEHICLE', 'LOAN'], color: 'var(--mg-cat-7)' }
+	];
+	const byClass = $derived(
+		CLASSES.map((c) => ({
+			key: c.key,
+			label: c.label,
+			color: c.color,
+			value: data.byClass.filter((s) => c.kinds.includes(s.kind) && s.value.amount > 0).reduce((t, s) => t + s.value.amount, 0)
+		})).filter((c) => c.value > 0)
+	);
+	const debts = $derived(data.byClass.filter((s) => s.value.amount < 0).reduce((t, s) => t + s.value.amount, 0));
+	let allocationView = $state<'class' | 'holding'>('class');
+
 	const income = $derived.by(() => {
 		const months = Array.from({ length: 12 }, () => 0);
 		for (const e of d.realizedGains.entries) {
@@ -297,7 +322,25 @@
 
 		<div class="grid gap-5 lg:grid-cols-2">
 			<Panel title="Allocation">
-				{#if allocation.length}
+				{#snippet aside()}
+					<Segmented
+						label="Allocation by"
+						options={[
+							{ value: 'class', label: 'By class' },
+							{ value: 'holding', label: 'By holding' }
+						]}
+						bind:value={allocationView}
+					/>
+				{/snippet}
+				{#if allocationView === 'class' && byClass.length}
+					<AllocationDonut slices={byClass} currency={cash.currency} label="Allocation by asset class" />
+					{#if debts < 0}
+						<p class="num border-t border-line pt-2 text-[13px] text-muted">
+							Debts <span class="text-neg">{formatSignedMoney({ amount: debts, currency: cash.currency })}</span> are not
+							part of the chart.
+						</p>
+					{/if}
+				{:else if allocationView === 'holding' && allocation.length}
 					<div class="flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
 						{#each allocation as row (row.key)}
 							<span class={row.color} style="flex: {row.share} 1 0"></span>
