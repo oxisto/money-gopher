@@ -38,6 +38,102 @@ func (q *Queries) GetDivvyDiaryKey(ctx context.Context, personID string) (string
 	return api_key, err
 }
 
+const getDivvyDiaryTaxRate = `-- name: GetDivvyDiaryTaxRate :one
+SELECT
+    tax_rate
+FROM
+    divvydiary_keys
+WHERE
+    person_id = ?
+`
+
+func (q *Queries) GetDivvyDiaryTaxRate(ctx context.Context, personID string) (Decimal, error) {
+	row := q.db.QueryRowContext(ctx, getDivvyDiaryTaxRate, personID)
+	var tax_rate Decimal
+	err := row.Scan(&tax_rate)
+	return tax_rate, err
+}
+
+const listDividendAnnouncements = `-- name: ListDividendAnnouncements :many
+SELECT
+    security_id, ex_date, pay_date, amount, currency, forecast, special, fetched_at
+FROM
+    dividend_announcements
+WHERE
+    security_id = ?
+ORDER BY
+    ex_date
+`
+
+func (q *Queries) ListDividendAnnouncements(ctx context.Context, securityID string) ([]*DividendAnnouncement, error) {
+	rows, err := q.db.QueryContext(ctx, listDividendAnnouncements, securityID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*DividendAnnouncement
+	for rows.Next() {
+		var i DividendAnnouncement
+		if err := rows.Scan(
+			&i.SecurityID,
+			&i.ExDate,
+			&i.PayDate,
+			&i.Amount,
+			&i.Currency,
+			&i.Forecast,
+			&i.Special,
+			&i.FetchedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDivvyDiaryKeys = `-- name: ListDivvyDiaryKeys :many
+SELECT
+    person_id,
+    api_key
+FROM
+    divvydiary_keys
+`
+
+type ListDivvyDiaryKeysRow struct {
+	PersonID string
+	ApiKey   string
+}
+
+// Every person with a key: the dividend refresh asks with each one's key.
+func (q *Queries) ListDivvyDiaryKeys(ctx context.Context) ([]*ListDivvyDiaryKeysRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDivvyDiaryKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListDivvyDiaryKeysRow
+	for rows.Next() {
+		var i ListDivvyDiaryKeysRow
+		if err := rows.Scan(&i.PersonID, &i.ApiKey); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setDivvyDiaryKey = `-- name: SetDivvyDiaryKey :exec
 INSERT INTO
     divvydiary_keys (person_id, api_key, created_at)
@@ -56,6 +152,24 @@ type SetDivvyDiaryKeyParams struct {
 
 func (q *Queries) SetDivvyDiaryKey(ctx context.Context, arg SetDivvyDiaryKeyParams) error {
 	_, err := q.db.ExecContext(ctx, setDivvyDiaryKey, arg.PersonID, arg.ApiKey, arg.CreatedAt)
+	return err
+}
+
+const setDivvyDiaryTaxRate = `-- name: SetDivvyDiaryTaxRate :exec
+UPDATE divvydiary_keys
+SET
+    tax_rate = ?
+WHERE
+    person_id = ?
+`
+
+type SetDivvyDiaryTaxRateParams struct {
+	TaxRate  Decimal
+	PersonID string
+}
+
+func (q *Queries) SetDivvyDiaryTaxRate(ctx context.Context, arg SetDivvyDiaryTaxRateParams) error {
+	_, err := q.db.ExecContext(ctx, setDivvyDiaryTaxRate, arg.TaxRate, arg.PersonID)
 	return err
 }
 
@@ -88,4 +202,43 @@ func (q *Queries) SetPortfolioDivvyDiary(ctx context.Context, arg SetPortfolioDi
 		&i.DivvydiaryPortfolioID,
 	)
 	return &i, err
+}
+
+const upsertDividendAnnouncement = `-- name: UpsertDividendAnnouncement :exec
+INSERT INTO
+    dividend_announcements (security_id, ex_date, pay_date, amount, currency, forecast, special, fetched_at)
+VALUES
+    (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (security_id, ex_date) DO UPDATE
+SET
+    pay_date = excluded.pay_date,
+    amount = excluded.amount,
+    currency = excluded.currency,
+    forecast = excluded.forecast,
+    special = excluded.special,
+    fetched_at = excluded.fetched_at
+`
+
+type UpsertDividendAnnouncementParams struct {
+	SecurityID string
+	ExDate     time.Time
+	PayDate    time.Time
+	Amount     Decimal
+	Currency   string
+	Forecast   bool
+	Special    bool
+	FetchedAt  time.Time
+}
+
+func (q *Queries) UpsertDividendAnnouncement(ctx context.Context, arg UpsertDividendAnnouncementParams) error {
+	_, err := q.db.ExecContext(ctx, upsertDividendAnnouncement,
+		arg.SecurityID,
+		arg.ExDate,
+		arg.PayDate,
+		arg.Amount,
+		arg.Currency,
+		arg.Forecast,
+		arg.Special,
+		arg.FetchedAt,
+	)
+	return err
 }

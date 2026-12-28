@@ -39,6 +39,7 @@ var (
 	dbPath           = flag.String("db", "moneyd-data", "path to the lightsql data directory (created if missing)")
 	importSQLite     = flag.String("import-sqlite", "", "path to a pre-lightsql SQLite database to copy into -db at startup; a one-time cutover, since lightsql now persists to disk (re-running it against an already-migrated -db fails on the first duplicate primary key)")
 	quoteInterval    = flag.Duration("quote-interval", time.Hour, "how often to refresh quotes; 0 disables the background refresh")
+	dividendInterval = flag.Duration("dividend-interval", 24*time.Hour, "how often to read announced dividends from DivvyDiary for persons with a key; 0 disables it")
 	authMode         = flag.String("auth", "dev", `authentication mode: "dev" (fixed dev user), "builtin" (embedded auth server), or "oidc"`)
 	builtinUser      = flag.String("auth-user", "admin", "username for the embedded auth server (--auth=builtin)")
 	builtinPassword  = flag.String("auth-password", "", "password for the embedded auth server (--auth=builtin, required); prefer $MONEYD_AUTH_PASSWORD, a flag shows in the process list")
@@ -78,6 +79,9 @@ func run(addr string, dbPath string, quoteInterval time.Duration) error {
 	}
 	if quoteInterval > 0 {
 		go updater.Run(context.Background(), quoteInterval)
+	}
+	if *dividendInterval > 0 {
+		go api.RunDividendRefresh(context.Background(), db, *dividendInterval, "")
 	}
 
 	if n, err := db.NormalizeIBANs(context.Background()); err != nil {

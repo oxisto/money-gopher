@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -17,7 +18,7 @@ func fake(t *testing.T) (*Client, *map[string]any) {
 	var imported map[string]any
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /session", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `{"id":1,"portfolios":[{"id":42,"name":"Depot"},{"id":43,"name":"Kids"}]}`)
+		_, _ = io.WriteString(w, `{"id":1,"taxes":true,"taxesType":"homo","defaultTaxRate":0.25,"portfolios":[{"id":42,"name":"Depot"},{"id":43,"name":"Kids"}]}`)
 	})
 	mux.HandleFunc("POST /portfolios/42/import", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("splitAdjusted") != "true" || r.Header.Get("Content-Type") != "application/json" {
@@ -27,10 +28,10 @@ func fake(t *testing.T) (*Client, *map[string]any) {
 		_ = json.NewDecoder(r.Body).Decode(&imported)
 	})
 	mux.HandleFunc("GET /symbols/US1912161007", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `{"isin":"US1912161007","dividends":[{"exDate":"2026-11-28","payDate":"2026-12-15","amount":0.51,"currency":"USD"}]}`)
+		_, _ = io.WriteString(w, `{"isin":"US1912161007","dividends":[{"exDate":"2026-11-28","payDate":"2026-12-15","amount":0.51,"currency":"USD","forecast":true}]}`)
 	})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-API-Key") != "the-key" {
+		if r.Header.Get("X-API-Key") != "the-key" && !strings.HasPrefix(r.URL.Path, "/symbols/") {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -76,8 +77,23 @@ func TestDividends(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Dividends() error = %v", err)
 	}
-	if len(got) != 1 || got[0].PayDate != "2026-12-15" || got[0].Amount != 0.51 {
+	if len(got) != 1 || got[0].PayDate != "2026-12-15" || got[0].Amount != 0.51 || !got[0].Forecast {
 		t.Errorf("Dividends() = %v", got)
+	}
+	c.APIKey = ""
+	if _, err := c.Dividends(context.Background(), "US1912161007"); err != nil {
+		t.Errorf("Dividends() without a key: %v; the data is public", err)
+	}
+}
+
+func TestSession(t *testing.T) {
+	c, _ := fake(t)
+	s, err := c.Session(context.Background())
+	if err != nil {
+		t.Fatalf("Session() error = %v", err)
+	}
+	if !s.Taxes || s.DefaultTaxRate != 0.25 || len(s.Portfolios) != 2 {
+		t.Errorf("Session() = %+v", s)
 	}
 }
 

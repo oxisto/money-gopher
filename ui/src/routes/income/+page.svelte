@@ -28,13 +28,13 @@
 	// a forecast, kept apart from what is realized.
 	const expected = $derived(data.expected);
 	// Rent is a dividend on a property, kept apart from the dividends.
-	const isRentFlow = (f: (typeof expected)[number]) => f.schedule.asset?.kind === 'PROPERTY';
+	const isRentFlow = (f: (typeof expected)[number]) => f.rent;
 	const isRent = (e: (typeof entries)[number]) => e.type === 'DIVIDEND' && e.asset?.kind === 'PROPERTY';
 	const expectedOf = (pred: (f: (typeof expected)[number]) => boolean) =>
 		expected.filter(pred).reduce((s, f) => s + f.amount.amount, 0);
-	const expectedDividends = $derived(expectedOf((f) => f.schedule.type === 'DIVIDEND' && !isRentFlow(f)));
-	const expectedInterest = $derived(expectedOf((f) => f.schedule.type === 'INTEREST'));
-	const expectedRent = $derived(expectedOf((f) => f.schedule.type === 'DIVIDEND' && isRentFlow(f)));
+	const expectedDividends = $derived(expectedOf((f) => f.type === 'DIVIDEND' && !isRentFlow(f)));
+	const expectedInterest = $derived(expectedOf((f) => f.type === 'INTEREST'));
+	const expectedRent = $derived(expectedOf((f) => f.type === 'DIVIDEND' && isRentFlow(f)));
 	const expectedTotal = $derived(expectedDividends + expectedInterest + expectedRent);
 	const plus = (amount: number) => (amount ? `+${formatMoney(money(amount))} expected` : undefined);
 
@@ -140,7 +140,7 @@
 			.map((e) => ({ key: e.id, name: e.asset?.displayName ?? (e.cashAccount?.displayName ?? 'Interest'), amount: e.amount.amount, expected: false, time: e.time }));
 		const due = expected
 			.filter((f) => f.date.getMonth() === m)
-			.map((f) => ({ key: f.schedule.id + f.date.toISOString(), name: f.schedule.displayName, amount: f.amount.amount, expected: true, time: f.date }));
+			.map((f) => ({ key: f.key, name: f.name, amount: f.amount.amount, expected: true, time: f.date }));
 		const rows = [...paid, ...due].sort((a, b) => a.time.getTime() - b.time.getTime());
 		return { name: months[m].name, rows, total: rows.reduce((s, r) => s + r.amount, 0) };
 	});
@@ -324,22 +324,22 @@
 				<span class="text-xs font-semibold text-muted">{formatSignedMoney(money(expectedTotal))}</span>
 			</div>
 			<ul class="flex flex-col gap-px">
-				{#each expected as f (f.schedule.id + f.date.toISOString())}
+				{#each expected as f (f.key)}
 					<li>
 						<a
-							href="/cash-accounts/{f.schedule.cashAccount.id}"
+							href={f.href}
 							class="num grid grid-cols-[2.75rem_1.75rem_1fr_auto] items-center gap-3 rounded-lg px-2.5 py-2 hover:bg-raised"
 						>
 							<span class="text-xs text-muted">
 								{new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(f.date)}
 							</span>
 							<span class="grid size-7 place-items-center rounded-md border border-dashed border-line text-muted">
-								<Icon name={f.schedule.type === 'DIVIDEND' ? 'coin' : 'percent'} size={14} />
+								<Icon name={f.type === 'DIVIDEND' ? 'coin' : 'percent'} size={14} />
 							</span>
 							<span class="min-w-0">
-								<span class="block truncate">{f.schedule.displayName}</span>
+								<span class="block truncate">{f.name}</span>
 								<span class="block truncate text-xs text-muted">
-									{f.schedule.asset?.displayName ?? f.schedule.cashAccount.displayName} · from the schedule, not booked yet
+									{f.note}
 								</span>
 							</span>
 							<span class="font-medium text-muted">≈ {formatSignedMoney(f.amount)}</span>

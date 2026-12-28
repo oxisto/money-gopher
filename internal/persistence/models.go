@@ -23,10 +23,22 @@ type CashAccount struct {
 	Reference        sql.NullString
 }
 
+type DividendAnnouncement struct {
+	SecurityID string
+	ExDate     time.Time
+	PayDate    time.Time
+	Amount     Decimal
+	Currency   string
+	Forecast   bool
+	Special    bool
+	FetchedAt  time.Time
+}
+
 type DivvydiaryKey struct {
 	PersonID  string
 	ApiKey    string
 	CreatedAt time.Time
+	TaxRate   Decimal
 }
 
 type Document struct {
