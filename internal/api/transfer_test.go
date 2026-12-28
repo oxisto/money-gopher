@@ -8,7 +8,9 @@ import (
 	"github.com/graph-gophers/graphql-go"
 
 	"github.com/oxisto/money-gopher/internal/auth"
+	"github.com/oxisto/money-gopher/internal/importer"
 	"github.com/oxisto/money-gopher/internal/persistence"
+	"github.com/oxisto/money-gopher/internal/quotes"
 )
 
 // transferHelpers wraps the mutations a transfer scenario is made of.
@@ -253,4 +255,69 @@ func TestLinkTransfer(t *testing.T) {
 
 	// A leg cannot be linked twice, and a trade is no transfer.
 	execExpectError(t, schema, ctx, `mutation ($tx: ID!, $to: ID!) { linkTransfer(transactionID: $tx, counterpartAccountID: $to) { id } }`, map[string]any{"tx": withdrawal, "to": tagesgeld})
+}
+
+// TestTransferLinksExistingLeg links a deposit to the withdrawal the
+// paying account's own statement booked already, by hand and on import,
+// instead of booking that withdrawal a second time.
+func TestTransferLinksExistingLeg(t *testing.T) {
+	db, err := persistence.OpenDB(":memory:")
+	if err != nil {
+		t.Fatalf("OpenDB: %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+	user, person, err := auth.EnsureDevUser(context.Background(), db)
+	if err != nil {
+		t.Fatalf("EnsureDevUser: %v", err)
+	}
+	ctx := auth.WithPerson(auth.WithUser(context.Background(), user), person)
+	schema := NewSchema(db, &quotes.Updater{DB: db, Registry: quotes.NewRegistry()})
+	h := transferHelpers{t, schema, ctx}
+	giro := h.account("Giro", "CASH", nil)
+	bau := h.account("Baukonto", "CASH", nil)
+	book := func(typ, account, day string, delta int) string {
+		data := exec(t, schema, ctx, `mutation ($typ: TransactionType!, $acct: ID!, $time: Time!, $delta: Int!) {
+			createTransaction(input: { type: $typ, time: $time, currency: "EUR", cashAccountID: $acct, cashDelta: $delta }) { id }
+		}`, map[string]any{"typ": typ, "acct": account, "time": day + "T00:00:00Z", "delta": delta})
+		return data["createTransaction"].(map[string]any)["id"].(string)
+	}
+	giroTxs := func() []any {
+		data := exec(t, schema, ctx, `query ($id: ID!) { cashAccount(id: $id) { transactions { id transferID } } }`, map[string]any{"id": giro})
+		return data["cashAccount"].(map[string]any)["transactions"].([]any)
+	}
+
+	// By hand: the Giro's statement has the withdrawal, a day earlier.
+	out := book("WITHDRAW_CASH", giro, "2025-04-08", -7500000)
+	book("WITHDRAW_CASH", giro, "2025-04-08", -2000) // another amount: not it
+	in := book("DEPOSIT_CASH", bau, "2025-04-09", 7500000)
+	data := exec(t, schema, ctx, `mutation ($tx: ID!, $to: ID!) { linkTransfer(transactionID: $tx, counterpartAccountID: $to) { from { id } to { id } } }`, map[string]any{"tx": in, "to": giro})
+	tr := data["linkTransfer"].(map[string]any)
+	if tr["from"].(map[string]any)["id"] != out || tr["to"].(map[string]any)["id"] != in {
+		t.Errorf("linkTransfer = %v, want the existing withdrawal %s as the from leg", tr, out)
+	}
+	if n := len(giroTxs()); n != 2 {
+		t.Errorf("the Giro has %d bookings, want still 2", n)
+	}
+
+	// On import: a deposit paid from the Giro, which booked it already.
+	out2 := book("WITHDRAW_CASH", giro, "2025-04-10", -11500000)
+	svc := importer.NewService(db)
+	doc, err := svc.Upload(ctx, person.ID, "baukonto.csv", "text/csv", []byte("Date,Type,Security,ISIN,Units,Price,Fees,Taxes,CashDelta,Currency\n2025-04-11,DEPOSIT_CASH,,,,,,,115000.00,EUR\n"))
+	if err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	if err := svc.Process(ctx, doc.ID, person.ID); err != nil {
+		t.Fatalf("Process: %v", err)
+	}
+	exec(t, schema, ctx, `mutation ($id: ID!, $acct: ID!, $from: ID!) { confirmImport(documentID: $id, input: { cashAccountID: $acct, depositsFromCashAccountID: $from, transactions: [] }) { id } }`, map[string]any{"id": doc.ID, "acct": bau, "from": giro})
+	txs := giroTxs()
+	if len(txs) != 3 {
+		t.Fatalf("the Giro has %d bookings, want 3: the import must not book the withdrawal again", len(txs))
+	}
+	for _, raw := range txs {
+		tx := raw.(map[string]any)
+		if tx["id"] == out2 && tx["transferID"] == nil {
+			t.Errorf("the existing withdrawal was not linked: %v", tx)
+		}
+	}
 }

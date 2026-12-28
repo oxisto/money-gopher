@@ -1358,8 +1358,9 @@ input ConfirmImportInput {
   """
   Books every DEPOSIT_CASH row as a transfer from this account of yours: a
   withdrawal there, linked to the deposit like a manual transfer. For a
-  Sparrate or a loan repayment pulled from the Giro. Omitted, a deposit is
-  money from outside.
+  Sparrate or a loan repayment pulled from the Giro. A withdrawal that
+  account's own statement booked already (same amount, within a week) is
+  linked rather than booked again. Omitted, a deposit is money from outside.
   """
   depositsFromCashAccountID: ID
   "Per-staged-transaction overrides; only needed when defaults are insufficient."
@@ -1431,9 +1432,10 @@ type Mutation {
   createTransfer(input: CreateTransferInput!): Transfer!
   """
   Makes an existing deposit or withdrawal one leg of a transfer with one
-  of the person's other accounts: the other leg is created there at the
-  same time with the opposite sign, and the two are linked. For a
-  statement row that turned out to be money moved between own accounts.
+  of the person's other accounts, for a statement row that turned out to
+  be money moved between own accounts. The other leg is the booking there
+  that has it already (the opposite amount, no transfer yet, within a
+  week; the nearest), or else is created with the opposite sign.
   """
   linkTransfer(transactionID: ID!, counterpartAccountID: ID!): Transfer!
 
