@@ -88,16 +88,19 @@ type Price struct {
 // Activity is a purchase or sale. Reference identifies it across uploads,
 // so a second upload of the same trade updates rather than duplicates it.
 type Activity struct {
-	Type      string    `json:"type"` // BUY or SELL
-	ISIN      string    `json:"isin"`
-	Time      time.Time `json:"datetime"`
-	Quantity  float64   `json:"quantity"`
-	Amount    float64   `json:"amount"` // gross, in Currency
-	Fees      float64   `json:"fees"`
-	Taxes     float64   `json:"taxes"`
-	Currency  string    `json:"currency"`
-	Broker    string    `json:"broker"`
-	Reference string    `json:"brokerReference"`
+	Type     string    `json:"type"` // BUY or SELL
+	ISIN     string    `json:"isin"`
+	Time     time.Time `json:"datetime"`
+	Quantity float64   `json:"quantity"`
+	Amount   float64   `json:"amount"` // gross, in Currency
+	Fees     float64   `json:"fees"`   // >= 0
+	Taxes    float64   `json:"taxes"`  // >= 0
+	// AccruedInterest is interest that changed hands with a bond: paid
+	// on a purchase, received on a sale.
+	AccruedInterest float64 `json:"accruedInterest,omitempty"`
+	Currency        string  `json:"currency"`
+	Broker          string  `json:"broker"`
+	Reference       string  `json:"brokerReference"`
 }
 
 // Import replaces what DivvyDiary knows of a portfolio with these
