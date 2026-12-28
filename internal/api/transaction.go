@@ -14,7 +14,6 @@ import (
 	"github.com/graph-gophers/graphql-go"
 
 	"github.com/oxisto/money-gopher/internal/auth"
-	"github.com/oxisto/money-gopher/internal/finance"
 	"github.com/oxisto/money-gopher/internal/persistence"
 )
 
@@ -632,14 +631,9 @@ func (r *TransactionResolver) Gain(ctx context.Context) (*Money, error) {
 		return nil, err
 	}
 
-	txs, err := allPersonTransactions(ctx, r.db, person.ID)
-	if err != nil {
+	amount, ok, err := saleGain(ctx, r.db, person.ID, r.transaction.ID)
+	if err != nil || !ok {
 		return nil, err
-	}
-
-	amount, ok := finance.RealizedGainOf(txs, r.transaction.ID)
-	if !ok {
-		return nil, nil
 	}
 
 	m := money(amount, r.transaction.Currency)

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/oxisto/money-gopher/internal/finance"
 	"github.com/oxisto/money-gopher/internal/persistence"
 )
 
@@ -31,6 +32,9 @@ type loaders struct {
 	docTxsLoaded map[string]bool
 	// accountTxs by cash account: every transaction on it, oldest first.
 	accountTxs map[string][]*persistence.Transaction
+	// saleGains by person: every sale's realized gain by transaction ID,
+	// replayed once for all of a person's bookings.
+	saleGains map[string]map[string]int64
 }
 
 type loadersKey struct{}
@@ -45,6 +49,7 @@ func withLoaders(ctx context.Context) context.Context {
 		docTxs:       map[string][]*persistence.Transaction{},
 		docTxsLoaded: map[string]bool{},
 		accountTxs:   map[string][]*persistence.Transaction{},
+		saleGains:    map[string]map[string]int64{},
 	})
 }
 
@@ -184,4 +189,37 @@ func transactionDocuments(ctx context.Context, db *persistence.DB, tx *persisten
 		l.docs[account] = byTx
 	}
 	return byTx[tx.ID], nil
+}
+
+// saleGain is the realized gain of the sale transactionID. A list of
+// bookings asks it for every sale; the first to ask replays all of the
+// person's bookings once and keeps every sale's gain for the others.
+func saleGain(ctx context.Context, db *persistence.DB, personID, transactionID string) (int64, bool, error) {
+	l := loadersFrom(ctx)
+	if l == nil {
+		txs, err := allPersonTransactions(ctx, db, personID)
+		if err != nil {
+			return 0, false, err
+		}
+		amount, ok := finance.RealizedGainOf(txs, transactionID)
+		return amount, ok, nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	gains, ok := l.saleGains[personID]
+	if !ok {
+		txs, err := allPersonTransactions(ctx, db, personID)
+		if err != nil {
+			return 0, false, err
+		}
+		gains = map[string]int64{}
+		for _, g := range finance.RealizedGains(txs, time.Time{}, time.Unix(1<<62, 0)) {
+			if g.Type == "SELL" {
+				gains[g.TransactionID] = g.Amount
+			}
+		}
+		l.saleGains[personID] = gains
+	}
+	amount, ok := gains[transactionID]
+	return amount, ok, nil
 }
